@@ -1,6 +1,6 @@
 <!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Omaha Bound Style Lab</title>
-<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
+<title>Omaha Bound Style Lab · Hitters</title>
+<link data-x href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
 <style>
 /* VOICE: arcade design review, pick-your-favorite
    IDEA: a cartridge test screen with labeled sprite sheets
@@ -17,7 +17,7 @@ h2{font:14px/1.5 'Press Start 2P',monospace;color:var(--acc);margin:36px 0 6px}
 .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:14px 0 0}.bar span{color:var(--dim);margin-right:4px}
 .bar button{font:10px 'Press Start 2P',monospace;min-height:40px;padding:0 12px;background:#273166;color:var(--ink);border:2px solid #000;border-bottom-width:4px;border-radius:4px;cursor:pointer}
 .bar button.on{background:var(--acc);color:#111}.bar button i{display:inline-block;width:12px;height:12px;border:2px solid #000;vertical-align:-2px}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:16px;margin-top:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px;margin-top:14px}
 .opt{position:relative;background:var(--pn);border:3px solid #000;box-shadow:4px 4px 0 #000;display:flex;flex-direction:column}
 .pair{display:grid;grid-template-columns:1fr 1fr;border-bottom:3px solid #000}
 figure{margin:0}figure+figure{border-left:3px solid #000}
@@ -27,17 +27,18 @@ figcaption{font:8px 'Press Start 2P',monospace;color:var(--dim);padding:6px;text
 .meta{padding:12px}.meta h3{font:11px/1.5 'Press Start 2P',monospace;margin:0 0 6px}.meta p{margin:4px 0;color:var(--dim)}.meta .ph{color:var(--acc);min-height:1.2em}
 .lbls{display:grid;grid-template-columns:repeat(6,1fr);text-align:center;font:8px 'Press Start 2P',monospace;color:var(--dim);padding:6px 0;border-top:3px solid #000}
 </style></head><body><div class="wrap">
-<h1>OMAHA BOUND STYLE LAB · ROUND 2</h1>
-<p class="lead">All pitchers now use a 3D skeleton. They close off sideways in the leg lift, stride toward the plate with the hips opening first, then the shoulders, and finish across the body. Each delivery shows the in-game catcher's view and a side view, so you can check the mechanics. Below are four chibi players built from your Pixel Pro recordings.</p>
+<h1>OMAHA BOUND STYLE LAB · ROUND 3: HITTERS</h1>
+<p class="lead">The hitter is rebuilt on the same 3D skeleton as the new pitchers, seen from the in-game camera behind the plate. His hips and shoulders turn through the swing until his back faces the camera, the way Pixel Pro's hitters do. He stands square in the box facing the pitcher. His legs, hips and torso are now one connected body with smooth shading. Pick one LOOK (A–C) and one SWING (1–3).</p>
 <div class="bar"><span>Speed</span><button data-sp="1" class="on">1×</button><button data-sp=".5">½×</button><button data-sp=".2">SLOW-MO</button>
 <span style="margin-left:14px">Team</span><button data-tc="#c8102e" class="on"><i style="background:#c8102e"></i></button><button data-tc="#1f4fbf"><i style="background:#1f4fbf"></i></button><button data-tc="#1b7a3e"><i style="background:#1b7a3e"></i></button><button data-tc="#f26b1d"><i style="background:#f26b1d"></i></button></div>
-<h2>PITCHING MECHANICS</h2><p class="lead">The gold line shows the phase as it happens. Use slow-mo to watch the hip and shoulder separation.</p>
-<div class="grid" id="dgrid"></div>
-<h2>CHIBI PLAYERS</h2><p class="lead">Shown at 2× game size: ready, running, catching, throwing, fielding a grounder, and from behind.</p>
-<div class="grid" id="cgrid"></div>
+<h2>LOOK</h2><p class="lead">Same swing in each card so you can compare the build and pixel size.</p>
+<div class="grid" id="lgrid"></div>
+<h2>SWING</h2><p class="lead">Same look (A) in each card. The gold line names the phase as it happens; slow-mo shows the hip turn.</p>
+<div class="grid" id="sgrid"></div>
+<h2>PITCHER (CLEANED UP)</h2><p class="lead">The pitcher gets the same treatment: legs, hips and torso are one connected body with a single outline, and the shading is smooth instead of blocky.</p>
+<div class="grid" id="pgrid"></div>
 </div>
 <script>
-{
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));let FLAT=false;
 const lum=h=>{const n=parseInt(h.slice(1),16);return((n>>16&255)*.299+(n>>8&255)*.587+(n&255)*.114)/255};const trimOf=h=>lum(h)>.6?'#1b1b3a':'#ffffff';
 /* ---- pixel rasterizer with shading + outline ---- */
@@ -101,6 +102,7 @@ function chibi(c,X,Y,o){
  blit(c,R,X,Y);
  return{glove:[X+T(hR)[0],Y+T(hR)[1]],hand:[X+T(hL)[0],Y+T(hL)[1]]};
 }
+
 /* ---- 3D pitcher rig: joints live in 3D and rotate, so the body can close up and open toward the plate ----
    world axes: x = toward first base (screen right from the catcher), y = toward home plate, z = up (feet) */
 const D2R=Math.PI/180;
@@ -175,84 +177,161 @@ const DELIVERIES=[
  {k:'D',name:'Stretch · low three-quarter',desc:'A reliever look: the upper body tilts toward the first-base side and the ball comes out around shoulder height with a sweeping finish.',seq:[['bset',.6],['bknee',.24],['sep',.14],['d_cock',.13],['d_rel',.06],['d_fol',.32],['d_fol',.3],['field',.5]]}];
 const PHASE={set:'Set',rock:'Rocker step',pivot:'Pivot onto rubber',lift:'Leg lift · body closed',sep:'Hand break · stride',cock:'Foot strike · arm cocked',c_cock:'Foot strike · arm cocked',d_cock:'Foot strike · arm cocked',rel:'Release · hips & shoulders open',c_rel:'Release · hips & shoulders open',d_rel:'Release · hips & shoulders open',fol:'Follow-through',d_fol:'Follow-through',field:'Fielding position',bset:'Set (stretch, side-on)',bknee:'Knee lift'};
 
-/* ---- Pixel Pro-style chibi: giant capped head, little body, stubby legs ---- */
-function chibi2(c,X,Y,o){
- const v=o.v||{},HR=v.hr||6.4,HW=v.hw||1.3,BR=v.br||3.3,BW=v.bw||1.6,LG=v.lg||3,EYE=v.eye||1;
- const R=Rz(48,48,24,38),f=o.flip?-1:1,team=o.team,U=o.uni,sk=o.skin||'#e0a878',hair=o.hair||'#2a1a12';
- const face=o.face||'f',act=o.act||'stand',ph=o.ph||0,s=Math.sin(ph);
- let fL=[-2.2,0],fR=[2.2,0],hip=-LG,bob=0,hL=[-BR-1.5,hip-BR*.9],hR=[BR+1.5,hip-BR*.9],lean=0,rot=0;
- if(act==='ready'||act==='lead'){fL=[-3.4,0];fR=[3.4,0];bob=1;hL=[-2.5,hip+.5];hR=[2.5,hip+.5]}
- if(act==='run'){bob=-Math.abs(s)*1.2;if(face==='s'){fL=[2.4*s,-Math.max(0,-s)*1.6];fR=[-2.4*s,-Math.max(0,s)*1.6];hL=[-2.8*s,hip-BR];hR=[2.8*s,hip-BR]}else{fL=[-2.2,-Math.max(0,s)*1.8];fR=[2.2,-Math.max(0,-s)*1.8];hL=[-BR-1.6,hip-BR+1.5*s];hR=[BR+1.6,hip-BR-1.5*s]}}
- if(act==='catch'){hR=[BR,hip-BR*2-HR*2.1]}
- if(act==='throw'){hL=[-BR-2.5,hip-BR*2-HR*1.2];hR=[BR+2,hip-BR]}
- if(act==='throw2'){hL=[BR+3,hip-BR*.6];hR=[-BR,hip-BR];lean=1.5}
- if(act==='field'){bob=2.2;hL=[-1.4,-1];hR=[1.4,-1];fL=[-3.8,0];fR=[3.8,0];lean=0}
- if(act==='dive')rot=f*1.35;
- const cy=hip-BR*1.7+bob,hy=cy-BR-HR*.78+bob*.2;
- const T=p=>{let x=p[0]*f,y=p[1];if(rot){const ox=0,oy=-6,ca=Math.cos(rot),sa=Math.sin(rot),dx=x-ox,dy=y-oy;x=ox+dx*ca-dy*sa;y=oy+dx*sa+dy*ca+4}return[x,y]};
- const back=face==='b',side=face==='s';
- // legs
- for(const ft of[fL,fR]){cap(R,T([ft[0]*.75,hip+bob*.6]),T([ft[0],ft[1]-1.4]),1.75,1.6,U);cap(R,T([ft[0],ft[1]-1.2]),T([ft[0],ft[1]-.9]),1.5,1.5,team);cap(R,T([ft[0]-(side?0:.7),ft[1]-.5]),T([ft[0]+(side?1.6:.7),ft[1]-.5]),1.15,1.15,'#1c1c26')}
- // back arm first when seen from behind/side
- const arm=(hn,glove)=>{const sx=hn[0]<0?-BR*.9:BR*.9,sh=[sx,cy-BR*.5];cap(R,T(sh),T(hn),1.35,1.15,U);if(glove)disc(R,T(hn),2.1,'#8a5428');else disc(R,T(hn),1.15,sk)};
- if(back||side)arm(hL,false);
- // body: round little jersey
- cap(R,T([-BW+lean,cy]),T([BW+lean,cy]),BR,BR,U);
- cap(R,T([-BW-BR*.7+lean,hip+bob*.6-.4]),T([BW+BR*.7+lean,hip+bob*.6-.4]),.75,.75,team);
- if(!back&&!side)cap(R,T([lean,cy-BR+1]),T([lean,hip+bob*.6-1.2]),.45,.45,team);
- if(back&&o.num){const p=T([0,cy-.5]);dot(R,p[0]-1,p[1]-1.5,trimOf(U)==='#ffffff'?'#fff':team,2,3)}
- // head: hair shell, face, cap dome, brim
- const H=[lean*1.2,hy],hp=T(H);
- cap(R,T([H[0]-HW,H[1]]),T([H[0]+HW,H[1]]),HR,HR,hair);
- if(!back){const fx=side?2.2:0;cap(R,T([H[0]-HW*.7+fx,H[1]+HR*.32]),T([H[0]+HW*.7+fx,H[1]+HR*.32]),HR*.6,HR*.6,sk)}
- else cap(R,T([H[0]-1.2,H[1]+HR*.75]),T([H[0]+1.2,H[1]+HR*.75]),1.1,1.1,sk);
- cap(R,T([H[0]-HW,H[1]-.3]),T([H[0]+HW,H[1]-.3]),HR+.5,HR+.5,team,(x,y)=>y<hp[1]+(back?HR*.15:-HR*.05));
- if(o.helmet)disc(R,T([H[0]+(side?-HR*.75:0),H[1]+1.2]),2,team);
- if(!back){if(side)cap(R,T([H[0]+1,H[1]-.2]),T([H[0]+HR+3.4,H[1]+.3]),1.15,1.05,darker(team));else cap(R,T([H[0]-HR-.4,H[1]+.2]),T([H[0]+HR+.4,H[1]+.2]),1.15,1.15,darker(team))}
- if(!back){const ey=H[1]+HR*.32;
-  const eye=(ex)=>{const p=T([ex,ey]);dot(R,p[0],p[1],'#16101a',EYE>1?2:1,EYE>1?3:2);if(EYE>1)dot(R,p[0],p[1],'#ffffff',1,1)};
-  if(side)eye(H[0]+3.4);else{eye(H[0]-2.6);eye(H[0]+1.8)}}
- if(!(back||side)){arm(hL,o.glove==='L');arm(hR,o.glove!=='L')}else arm(hR,true);
- outline(R);if(v.thick)outline(R);
- c.fillStyle='rgba(0,0,0,.28)';c.beginPath();c.ellipse(Math.round(X),Math.round(Y),8,2.8,0,0,7);c.fill();
- blit(c,R,X,Y,o.k||1);
- return{glove:[X+T(hR)[0]*(o.k||1),Y+T(hR)[1]*(o.k||1)],hand:[X+T(hL)[0]*(o.k||1),Y+T(hL)[1]*(o.k||1)]};
+/* ---- smooth renderer: anti-aliased capsules with soft shading (used when R.smooth) ---- */
+function capS(R,a,b,ra,rb,col,clip){
+ const m=Math.max(ra,rb)+1,x0=Math.max(0,Math.floor(Math.min(a[0],b[0])-m+R.ox)),x1=Math.min(R.w-1,Math.ceil(Math.max(a[0],b[0])+m+R.ox)),y0=Math.max(0,Math.floor(Math.min(a[1],b[1])-m+R.oy)),y1=Math.min(R.h-1,Math.ceil(Math.max(a[1],b[1])+m+R.oy));
+ const dx=b[0]-a[0],dy=b[1]-a[1],L2=dx*dx+dy*dy||1e-9,d=R.d,cl=pc(col),flat=R.flat;
+ for(let j=y0;j<=y1;j++)for(let i=x0;i<=x1;i++){
+  const x=i-R.ox+.5,y=j-R.oy+.5;let t=((x-a[0])*dx+(y-a[1])*dy)/L2;t=t<0?0:t>1?1:t;
+  const ex=x-(a[0]+dx*t),ey=y-(a[1]+dy*t),r=ra+(rb-ra)*t,dl=Math.sqrt(ex*ex+ey*ey);if(dl>r+.5)continue;if(clip&&!clip(x,y))continue;
+  const al=Math.min(1,r+.5-dl);let c;
+  if(flat)c=cl[0];else{const q=dl/(r||1),lb=dl>0?(ex*-.55+ey*-.83)/dl*q:0;
+   const u=Math.max(-1,Math.min(1,lb*1.3));c=u>0?cl[0].map((v,k)=>v+(cl[2][k]-v)*u*.75):cl[0].map((v,k)=>v+(cl[1][k]-v)*-u*.85)}
+  const k=(j*R.w+i)*4,pa=d[k+3]/255;
+  if(pa===0){d[k]=c[0];d[k+1]=c[1];d[k+2]=c[2];d[k+3]=al*255}
+  else{d[k]=d[k]+(c[0]-d[k])*al;d[k+1]=d[k+1]+(c[1]-d[k+1])*al;d[k+2]=d[k+2]+(c[2]-d[k+2])*al;d[k+3]=Math.max(d[k+3],al*255)}}
 }
-const CHIBI_VARIANTS=[
- {k:'A',name:'Pixel Pro chibi',desc:'Matched to your recordings: a head about 60% of the body, a big cap dome and brim, hair peeking out, tiny jersey and stubby legs.',v:{hr:6.4,hw:1.3,br:3.3,bw:1.6,lg:3}},
- {k:'B',name:'Chunky chibi',desc:'Wider body and an extra-thick outline, so players pop off the grass even when the camera is zoomed out.',v:{hr:6.6,hw:1.5,br:4,bw:2,lg:2.6,thick:1}},
- {k:'C',name:'Sporty chibi',desc:'Still big-headed, but with slightly longer legs, so running and fielding read as more athletic.',v:{hr:6,hw:1.1,br:3.2,bw:1.5,lg:4.6}},
- {k:'D',name:'Bobblehead chibi',desc:'Biggest head, tiny body and shiny anime eyes. The cutest and most cartoony option.',v:{hr:7.2,hw:1.4,br:2.9,bw:1.4,lg:2.2,eye:2}}];
+/* draw a set of body segments as ONE shape: a single outline around the whole silhouette, then the fills back-to-front,
+   so legs, hips and torso join without dark seams between them */
+function bodyBlob(R,segs,ow,OC){for(const g of segs)if(!g.noOut)capS(R,g.a,g.b,g.ra+ow,g.rb+ow,OC);
+ segs.slice().sort((p,q)=>p.d-q.d).forEach(g=>{capS(R,g.a,g.b,g.ra,g.rb,g.col);if(g.after)g.after()})}
 
-let speed=1,team='#c8102e';
-const state={};
-function bgPitch(c,W,H,view){const g=c.createLinearGradient(0,0,0,H);g.addColorStop(0,'#86c9ef');g.addColorStop(.5,'#d9f1ff');g.addColorStop(.51,'#55b23d');g.addColorStop(1,'#4ba536');c.fillStyle=g;c.fillRect(0,0,W,H);
- c.fillStyle='#c0663c';c.beginPath();c.ellipse(view==='side'?W*.42:W/2,H-20,view==='side'?120:86,14,0,0,7);c.fill();c.fillStyle='#fff';if(view==='side')c.fillRect(W*.28-8,H-22,16,3);else c.fillRect(W/2-9,H-24,18,3);
- if(view==='side'){c.fillStyle='rgba(255,255,255,.6)';c.font='7px "Press Start 2P",monospace';c.textAlign='right';c.fillText('TO PLATE ▶',W-8,14)}}
-function drawDelivery(cv,i,now){const d=DELIVERIES[i],view=cv.dataset.view,c=cv.getContext('2d'),W=cv.width,H=cv.height;c.imageSmoothingEnabled=false;bgPitch(c,W,H,view);
- const t=(now/1000)*speed+i*.41,st=seqKF(d.seq,KF,t);
- const X=view==='side'?W*.28:W/2,Y=H-22,sc=view==='side'?20:24;
- const r=drawRig3D(c,st.K,X,Y,sc,{k:2,view,team,uni:'#f2f0e8',skin:'#c98b5e'});
- const key=i+view,ri=d.seq.findIndex(s=>/rel/.test(s[0])),relT=d.seq.slice(0,ri).reduce((a,s)=>a+s[1],0),since=st.t-relT;
- if(since>=0&&since<.45){const S=state[key]||(state[key]={});if(!S.p||S.t!==Math.floor(t/st.tot))S.p=r.hand,S.t=Math.floor(t/st.tot);const u=since/.45;
-  let x,y,rad;if(view==='side'){x=S.p[0]+(W+10-S.p[0])*u;y=S.p[1]+u*10;rad=2}else{x=S.p[0]+(W/2-4-S.p[0])*u;y=S.p[1]+(H*.55-S.p[1])*u;rad=1.5+u*u*15}
-  c.fillStyle='#1e1426';c.beginPath();c.arc(x,y,rad+1,0,7);c.fill();c.fillStyle='#fbfbf5';c.beginPath();c.arc(x,y,rad,0,7);c.fill()}
- else if(st.t<relT-.02){/* ball hidden in glove/hand */}
- return st.name}
-function drawChibiCard(cv,i,now){const v=CHIBI_VARIANTS[i],c=cv.getContext('2d'),W=cv.width,H=cv.height;c.imageSmoothingEnabled=false;
- const g=c.createLinearGradient(0,0,0,H);g.addColorStop(0,'#5cb846');g.addColorStop(1,'#4ea838');c.fillStyle=g;c.fillRect(0,0,W,H);
- c.fillStyle='rgba(255,255,255,.06)';for(let x=-H;x<W;x+=28){c.beginPath();c.moveTo(x,0);c.lineTo(x+14,0);c.lineTo(x+14+H,H);c.lineTo(x+H,H);c.fill()}
- c.fillStyle='#b95a33';c.fillRect(0,H-30,W,30);
- const poses=[['ready','f'],['run','s'],['catch','f'],['throw','s'],['field','f'],['stand','b']],k=2;
- poses.forEach(([a,face],j)=>{let act=a;if(a==='throw')act=Math.floor(now/420)%2?'throw2':'throw';
-  chibi2(c,W*(j+.5)/poses.length,H-14,{v:v.v,act,face,ph:now/70,team,uni:'#f2f0e8',skin:j%2?'#c98b5e':'#f1c27d',hair:j%3===1?'#7a3a1a':'#2a1a12',glove:'R',k,num:1})})}
-function loop(now){document.querySelectorAll('canvas[data-d]').forEach(cv=>{const n=drawDelivery(cv,+cv.dataset.d,now);if(cv.dataset.view==='catcher'){const ph=cv.closest('.opt').querySelector('.ph');if(ph.textContent!==PHASE[n])ph.textContent=PHASE[n]}});
- document.querySelectorAll('canvas[data-c]').forEach(cv=>drawChibiCard(cv,+cv.dataset.c,now));requestAnimationFrame(loop)}
-document.getElementById('dgrid').innerHTML=DELIVERIES.map((d,i)=>`<article class="opt"><div class="tag">${d.k}</div><div class="pair"><figure><canvas data-d="${i}" data-view="catcher" width="220" height="200"></canvas><figcaption>Catcher's view (in game)</figcaption></figure><figure><canvas data-d="${i}" data-view="side" width="220" height="200"></canvas><figcaption>Side view (3B dugout)</figcaption></figure></div><div class="meta"><h3>${d.name}</h3><p class="ph"></p><p>${d.desc}</p></div></article>`).join('');
-document.getElementById('cgrid').innerHTML=CHIBI_VARIANTS.map((v,i)=>`<article class="opt"><div class="tag">${v.k}</div><canvas data-c="${i}" width="480" height="104"></canvas><div class="lbls"><span>Ready</span><span>Run</span><span>Catch</span><span>Throw</span><span>Field</span><span>Back</span></div><div class="meta"><h3>${v.name}</h3><p>${v.desc}</p></div></article>`).join('');
-document.querySelectorAll('[data-sp]').forEach(b=>b.onclick=()=>{speed=+b.dataset.sp;document.querySelectorAll('[data-sp]').forEach(x=>x.classList.toggle('on',x===b))});
-document.querySelectorAll('[data-tc]').forEach(b=>b.onclick=()=>{team=b.dataset.tc;document.querySelectorAll('[data-tc]').forEach(x=>x.classList.toggle('on',x===b))});
+/* ---- clean pitcher: same 3D rig, one connected body with smooth shading ---- */
+function drawPitcherS(c,K,X,Y,sc,o){
+ const view=o.view||'catcher',kk=o.k||1,s=sc/kk,b=o.bulk||1,f=o.flip?-1:1;
+ const W=Math.ceil(s*9.5),Hh=Math.ceil(s*8.8),R=Rz(W,Hh,W/2,Hh-s*.6),team=o.team,U=o.uni,sk=o.skin,PANTS=o.pants||'#e4e2d8',trim=o.trim||team;R.smooth=1;
+ const P=p=>{const q=viewP(view,p);return[q[0]*s*f,q[1]*s,q[2]]},Dp=p=>viewP(view,p)[2],sh=x=>torsoPt(K,x),C=capS;
+ const mid=(p,q,u)=>[p[0]+(q[0]-p[0])*u,p[1]+(q[1]-p[1])*u,p[2]+(q[2]-p[2])*u];
+ const sL=sh([.56*b,0,1.72]),sR=sh([-.56*b,0,1.72]),nk=sh([0,.02,1.98]),hd=sh([0,.06,2.42]),chest=sh([0,.04,1.35]),waist=sh([0,0,.42]);
+ const hipL=pelPt(K,[.24*b,0,-.05]),hipR=pelPt(K,[-.24*b,0,-.05]),seat=pelPt(K,[0,.05,.05]);
+ const lE=sh(K.lE),lH=sh(K.lH),rE=sh(K.rE),rH=sh(K.rH);
+ const parts=[],part=(pts,fn,bias=0)=>{const d=pts.reduce((a,p)=>a+Dp(p),0)/pts.length+bias;parts.push({d,fn})};
+ const OC2='#1e1426',ow=Math.max(1.2,s*.06);
+ const segs=[],seg=(A,B,ra,rb,col,after,bias=0)=>segs.push({a:P(A),b:P(B),ra:ra*s,rb:rb*s,col,d:(Dp(A)+Dp(B))/2+bias,after});
+ const leg=(hp,kn,ft,dirDeg)=>{const an=mid(kn,ft,.72),fv=fwd(dirDeg),toe=[ft[0]+fv[0]*.45,ft[1]+fv[1]*.45,ft[2]+.04],heel=[ft[0]-fv[0]*.1,ft[1]-fv[1]*.1,ft[2]+.08];
+  seg(hp,kn,.32*b,.24*b,PANTS,()=>C(R,P(mid(hp,kn,.08)),P(mid(kn,an,.9)),.045*s,.04*s,trim));
+  seg(kn,an,.24*b,.17*b,PANTS);seg(an,[ft[0],ft[1],ft[2]+.12],.17*b,.16*b,team,null,.01);seg(heel,toe,.14,.12,'#1d1d26',null,.02)};
+ leg(hipL,K.lk,K.lf,K.lfd??K.yawP??0);leg(hipR,K.rk,K.rf,K.rfd??K.yawP??0);
+ seg(hipL,hipR,.35*b,.35*b,PANTS,null,-.02);seg(seat,waist,.41*b,.43*b,PANTS,null,-.03);
+ seg(waist,chest,.44*b,.51*b,U,()=>{{const y1=P(sh([0,0,.6]))[1],y2=P(sh([0,0,.44]))[1];C(R,P(waist),P(chest),.44*b*s,.51*b*s,'#2a2a34',(x,y)=>y>Math.min(y1,y2)&&y<Math.max(y1,y2))}
+  C(R,P(sh([.06,.47*b,1.62])),P(sh([.06,.43*b,.6])),.04*s,.04*s,trim)},-.01);
+ seg(sL,sR,.26*b,.26*b,U,null,-.01);seg(chest,sh([0,0,1.75]),.49*b,.39*b,U,null,-.012);
+ part([waist,chest],()=>bodyBlob(R,segs,ow,OC2));
+ const arm=(S0,E,Hn,glove)=>{const m=mid(S0,E,.55);part([S0,E,Hn],()=>{const g=[[S0,m,.2*b,.18*b,U],[m,E,.16*b,.15*b,sk],[E,Hn,.14*b,.12*b,sk],glove?[Hn,Hn,.34,.34,'#8a5428']:[Hn,Hn,.14,.14,sk]].map(([A,B,ra,rb,col])=>({a:P(A),b:P(B),ra:ra*s,rb:rb*s,col}));
+  for(const q of g)C(R,q.a,q.b,q.ra+ow,q.rb+ow,OC2);for(const q of g)C(R,q.a,q.b,q.ra,q.rb,q.col)})};
+ arm(sL,lE,lH,true);arm(sR,rE,rH,false);
+ part([nk,hd],()=>{const np=P(nk),hp=P(hd),r=.37*s;C(R,np,hp,.14*s+ow,.14*s+ow,OC2);C(R,np,hp,.14*s,.14*s,sk);
+  const fv=fwd(K.yawH??K.yawT??0),face=view==='side'?-fv[0]:fv[1],lat=view==='side'?fv[1]:fv[0];
+  C(R,hp,hp,r+ow,r+ow,OC2);C(R,hp,hp,r,r,sk);
+  C(R,[hp[0],hp[1]-.04*s],[hp[0],hp[1]-.04*s],r*1.1,r*1.1,team,(x,y)=>y<hp[1]+.02*s);
+  const bp=P([hd[0]+fv[0]*.58,hd[1]+fv[1]*.58,hd[2]+.1]);
+  if(Math.abs(lat)>.35)C(R,[hp[0],hp[1]+.04*s],[bp[0],bp[1]],.07*s,.06*s,darker(team));
+  else if(face>0)C(R,[hp[0]-.38*s,hp[1]+.06*s],[hp[0]+.38*s,hp[1]+.06*s],.06*s,.06*s,darker(team));
+  if(face>.35){C(R,[hp[0]-.14*s,hp[1]+.12*s],[hp[0]-.14*s,hp[1]+.16*s],.05*s,.05*s,'#1a1218');C(R,[hp[0]+.1*s,hp[1]+.12*s],[hp[0]+.1*s,hp[1]+.16*s],.05*s,.05*s,'#1a1218')}
+  else if(face>-.3){const sd=lat>0?1:-1;C(R,[hp[0]+sd*.22*s,hp[1]+.12*s],[hp[0]+sd*.22*s,hp[1]+.16*s],.05*s,.05*s,'#1a1218')}});
+ parts.sort((a,bb)=>a.d-bb.d).forEach(p=>p.fn());
+ blit(c,R,X,Y,kk);
+ return{hand:(()=>{const q=P(rH);return[X+q[0]*kk,Y+q[1]*kk]})()};
+}
+
+/* ---- 3D hitter: same skeleton approach as the pitcher, so he can rotate through the swing ----
+   world axes around the hitter: x toward the plate, y toward the catcher (camera), z up; feet at the origin */
+const BYAW=7*Math.PI/180,BTILT=16*Math.PI/180;
+function VB(p){const ca=Math.cos(BYAW),sa=Math.sin(BYAW),x=p[0]*ca-p[1]*sa,y=p[1]*ca+p[0]*sa;return[x,-p[2]*Math.cos(BTILT)+y*.3,y*Math.cos(BTILT)+p[2]*Math.sin(BTILT)]}
+const vnorm=v=>{const l=Math.hypot(...v)||1;return v.map(x=>x/l)};
+function drawBatter3D(c,K,X,Y,sc,o){
+ const kk=o.k||1,s=sc/kk,b=o.bulk||1,f=o.flip?-1:1;
+ const W=Math.ceil(s*11),Hh=Math.ceil(s*9.6),R=Rz(W,Hh,W/2,Hh-s*.5),team=o.team,U=o.uni,sk=o.skin,PANTS=o.pants||U,trim=o.trim||team;R.smooth=1;
+ const P=p=>{const q=VB(p);return[q[0]*s*f,q[1]*s,q[2]]},Dp=p=>VB(p)[2],sh=x=>torsoPt(K,x),dz=o.dz||0;
+ const hs=o.head||1,sw=.58*b,mid=(p,q,u)=>[p[0]+(q[0]-p[0])*u,p[1]+(q[1]-p[1])*u,p[2]+(q[2]-p[2])*u];
+ const sL=sh([sw,0,1.72]),sR=sh([-sw,0,1.72]),nk=sh([0,.02,2.0]),hd=sh([0,.06,2.42]),chest=sh([0,.04,1.35]),waist=sh([0,0,.42]);
+ const hipL=pelPt(K,[.24*b,0,-.05]),hipR=pelPt(K,[-.24*b,0,-.05]),seat=pelPt(K,[0,.05,.05]);
+ const ad=p=>{const q=sh(p);q[2]+=dz;return q};
+ const lE=ad(K.lE),lH=ad(K.lH),rE=ad(K.rE),rH=ad(K.rH);
+ const parts=[],part=(pts,fn,bias=0)=>{const d=pts.reduce((a,p)=>a+Dp(p),0)/pts.length+bias;parts.push({d,fn})};
+ const OC2='#1e1426',ow=Math.max(1.2,s*.06),C=capS;
+ // ---- one connected body: legs + hips + torso + shoulders ----
+ const segs=[],seg=(A,B,ra,rb,col,after,bias=0)=>segs.push({a:P(A),b:P(B),ra:ra*s,rb:rb*s,col,d:(Dp(A)+Dp(B))/2+bias,after});
+ const leg=(hp,kn,ft,dirDeg)=>{const an=mid(kn,ft,.72),fv=fwd(dirDeg),toe=[ft[0]+fv[0]*.5,ft[1]+fv[1]*.5,ft[2]+.04],heel=[ft[0]-fv[0]*.12,ft[1]-fv[1]*.12,ft[2]+.08];
+  seg(hp,kn,.33*b,.24*b,PANTS,()=>C(R,P(mid(hp,kn,.08)),P(mid(kn,an,.9)),.045*s,.04*s,trim));
+  seg(kn,an,.24*b,.17*b,PANTS);seg(an,[ft[0],ft[1],ft[2]+.12],.17*b,.16*b,team,null,.01);seg(heel,toe,.15,.12,'#1d1d26',null,.02)};
+ leg(hipL,K.lk,K.lf,K.lfd??-90);leg(hipR,K.rk,K.rf,K.rfd??-90);
+ const facing=fwd(K.yawT||0)[1];
+ seg(hipL,hipR,.36*b,.36*b,PANTS,null,-.02);seg(seat,waist,.42*b,.44*b,PANTS,null,-.03);
+ seg(waist,chest,.45*b,.52*b,U,()=>{{const y1=P(sh([0,0,.6]))[1],y2=P(sh([0,0,.44]))[1];C(R,P(waist),P(chest),.45*b*s,.52*b*s,'#2a2a34',(x,y)=>y>Math.min(y1,y2)&&y<Math.max(y1,y2))}
+  if(facing>-.2)C(R,P(sh([.08,.48*b,1.62])),P(sh([.08,.44*b,.6])),.04*s,.04*s,trim);
+  else if(o.num){const p=P(sh([0,-.42*b,1.32])),h=.5*s,w=.12*s;C(R,[p[0]-.2*s,p[1]-h/2],[p[0]-.2*s,p[1]+h/2],w,w,trim);C(R,[p[0]+.12*s,p[1]-h/2],[p[0]+.12*s,p[1]+h/2],w,w,trim)}},-.01);
+ seg(sL,sR,.27*b,.27*b,U,null,-.01);seg(chest,sh([0,0,1.75]),.5*b,.4*b,U,null,-.012);
+ part([waist,chest],()=>bodyBlob(R,segs,ow,OC2));
+ // ---- arms keep their own outline so they read in front of / behind the body ----
+ const arm=(S0,E,Hn)=>{const m=mid(S0,E,.55);part([S0,E,Hn],()=>{const g=[[S0,m,.21*b,.19*b,U],[m,E,.17*b,.15*b,sk],[E,Hn,.15*b,.12*b,sk],[Hn,Hn,.15,.15,'#f4f4f2']].map(([A,B,ra,rb,col])=>({a:P(A),b:P(B),ra:ra*s,rb:rb*s,col,d:0}));
+  for(const q of g)C(R,q.a,q.b,q.ra+ow,q.rb+ow,OC2);for(const q of g)C(R,q.a,q.b,q.ra,q.rb,q.col)})};
+ arm(sL,lE,lH);arm(sR,rE,rH);
+ const hm=mid(lH,rH,.5),bd=vnorm(K.bat),L=2.85,bk=mid(hm,[hm[0]+bd[0],hm[1]+bd[1],hm[2]+bd[2]],-.15),bm=[hm[0]+bd[0]*L*.4,hm[1]+bd[1]*L*.4,hm[2]+bd[2]*L*.4],be=[hm[0]+bd[0]*L,hm[1]+bd[1]*L,hm[2]+bd[2]*L];
+ part([hm,be],()=>{const a=P(bk),m2=P(bm),e=P(be);C(R,a,m2,.065*s+ow,.08*s+ow,OC2);C(R,m2,e,.08*s+ow,.15*s+ow,OC2);C(R,a,m2,.065*s,.08*s,o.batCol||'#c99a62');C(R,m2,e,.08*s,.15*s,o.batCol||'#d9ab70')},.05);
+ part([nk,hd],()=>{const np=P(nk),hp0=P(hd);C(R,np,hp0,.15*b*s+ow,.15*b*s+ow,OC2);C(R,np,hp0,.15*b*s,.15*b*s,sk);
+  const yh=K.yawH??K.yawT??0,fv=fwd(yh),hp=P(hd),r=.37*hs*s,face=fv[1];
+  C(R,[hp[0],hp[1]-.05*s],[hp[0],hp[1]-.05*s],r*1.2+ow,r*1.2+ow,OC2);C(R,hp,hp,r,r,sk);
+  C(R,[hp[0],hp[1]-.05*s],[hp[0],hp[1]-.05*s],r*1.2,r*1.2,team,(x,y)=>y<hp[1]+r*.28);
+  const ear=[hd[0]+Math.cos(yh*D2R)*.27*hs,hd[1]+Math.sin(yh*D2R)*.27*hs,hd[2]-.08],ep=P(ear);
+  if(Dp(ear)>Dp(hd)-.05)C(R,ep,ep,.17*hs*s,.17*hs*s,team);
+  const bp=P([hd[0]+fv[0]*.5*hs,hd[1]+fv[1]*.5*hs,hd[2]+.04]);C(R,[hp[0],hp[1]-.02*s],[bp[0],bp[1]],.07*s,.06*s,darker(team));
+  C(R,[hp[0]-r*.5,hp[1]-r*.75],[hp[0]-r*.15,hp[1]-r*.9],r*.09,r*.07,'#ffffff');
+  if(face>.2){const sd=fv[0]>0?1:-1;C(R,[hp[0]+sd*r*.45,hp[1]+r*.2],[hp[0]+sd*r*.45,hp[1]+r*.32],r*.07,r*.07,'#1a1218')}},.02);
+ parts.sort((a,bb)=>a.d-bb.d).forEach(p=>p.fn());
+ blit(c,R,X,Y,kk);
+ const tip=P(be);return{tip:[X+tip[0]*kk,Y+tip[1]*kk]};
+}
+/* ---- hitter keyframes (right-handed) ---- */
+const LEGS_ST={pel:[0,0,2.85],lk:[.38,-.95,1.5],lf:[0,-1.2,0],lfd:-90,rk:[.34,.88,1.5],rf:[0,1.1,0],rfd:-90};
+const BKF={
+ st:{...LEGS_ST,yawP:-94,yawT:-96,yawH:-172,lean:12,lE:[.18,.5,1.42],lH:[-.25,.32,1.98],rE:[-.88,-.05,1.85],rH:[-.32,.3,2.12],bat:[-.22,.4,.89]},
+ ld:{...LEGS_ST,pel:[-.05,.2,2.9],yawP:-86,yawT:-82,yawH:-172,lean:10,lk:[.3,-.72,1.72],lf:[.15,-.9,.32],lE:[.05,.48,1.48],lH:[-.45,.22,2.04],rE:[-1.02,-.05,1.92],rH:[-.52,.2,2.18],bat:[-.3,.48,.82]},
+ ldK:{...LEGS_ST,pel:[-.05,.25,2.95],yawP:-80,yawT:-76,yawH:-172,lean:6,lk:[.15,-.35,2.75],lf:[.1,-.55,1.55],lE:[.05,.48,1.5],lH:[-.48,.2,2.08],rE:[-1.05,-.05,1.95],rH:[-.55,.18,2.22],bat:[-.35,.5,.8]},
+ sd:{...LEGS_ST,pel:[0,-.2,2.75],yawP:-94,yawT:-80,yawH:-174,lean:12,lk:[.42,-1.38,1.48],lf:[.14,-1.78,0],lE:[.05,.48,1.45],lH:[-.5,.2,2.0],rE:[-1.0,-.05,1.85],rH:[-.56,.18,2.12],bat:[-.5,.62,.58]},
+ la:{...LEGS_ST,pel:[.05,-.3,2.7],yawP:-125,yawT:-88,yawH:-168,lean:16,lk:[.4,-1.45,1.52],lf:[.14,-1.78,0],rk:[.48,.58,1.35],rf:[0,1.05,.1],rfd:-120,lE:[.32,.55,1.38],lH:[-.12,.5,1.55],rE:[-.7,.22,1.3],rH:[-.18,.45,1.66],bat:[-.55,.82,.12]},
+ co:{...LEGS_ST,pel:[.08,-.35,2.68],yawP:-160,yawT:-140,yawH:-172,lean:18,lk:[.28,-1.55,1.62],lf:[.14,-1.78,0],rk:[.58,.35,1.3],rf:[.1,.95,.25],rfd:-150,lE:[.45,.52,1.33],lH:[.16,.86,1.25],rE:[-.22,.47,1.3],rH:[.06,.82,1.32],bat:[1,.08,-.1]},
+ ex:{...LEGS_ST,pel:[.08,-.38,2.7],yawP:-172,yawT:-172,yawH:-175,lean:14,lk:[.25,-1.55,1.65],lf:[.14,-1.78,0],rk:[.6,.25,1.35],rf:[.18,.85,.3],rfd:-170,lE:[.6,.55,1.5],lH:[.42,.95,1.42],rE:[.05,.6,1.4],rH:[.32,.9,1.48],bat:[.45,-.85,.18]},
+ fo:{...LEGS_ST,pel:[.06,-.35,2.75],yawP:-178,yawT:-208,yawH:-178,lean:8,lk:[.25,-1.55,1.65],lf:[.14,-1.78,0],rk:[.55,.15,1.4],rf:[.25,.6,.3],rfd:-180,lE:[.85,.35,1.75],lH:[.55,.2,2.18],rE:[.25,.55,1.9],rH:[.45,.15,2.24],bat:[-.95,-.15,.28]},
+ fo2:{...LEGS_ST,pel:[.06,-.35,2.75],yawP:-178,yawT:-198,yawH:-178,lean:10,lk:[.25,-1.55,1.65],lf:[.14,-1.78,0],rk:[.55,.15,1.4],rf:[.25,.6,.3],rfd:-180,lE:[.9,.3,1.85],lH:[.7,.25,2.3],rE:[-.25,.55,1.3],rH:[0,.72,1.35],bat:[-.35,-.3,.89]},
+ st3:{pel:[0,0,2.7],lk:[.42,-1.25,1.42],lf:[.08,-1.5,0],lfd:-80,rk:[.38,1.1,1.42],rf:[0,1.35,0],rfd:-90,yawP:-94,yawT:-96,yawH:-172,lean:16,lE:[.2,.5,1.35],lH:[-.22,.34,1.88],rE:[-.82,-.05,1.72],rH:[-.28,.32,2.0],bat:[-.25,.42,.87]},
+ ld3:{pel:[-.03,.12,2.72],lk:[.42,-1.25,1.42],lf:[.08,-1.5,0],lfd:-80,rk:[.38,1.1,1.42],rf:[0,1.35,0],rfd:-90,yawP:-88,yawT:-84,yawH:-172,lean:15,lE:[.08,.48,1.4],lH:[-.4,.24,1.95],rE:[-.95,-.05,1.8],rH:[-.46,.22,2.08],bat:[-.42,.55,.72]},
+ fo3:{pel:[.05,-.1,2.68],lk:[.35,-1.35,1.5],lf:[.08,-1.5,0],lfd:-80,rk:[.55,.6,1.35],rf:[.15,1.1,.25],rfd:-160,yawP:-165,yawT:-185,yawH:-175,lean:14,lE:[.7,.5,1.55],lH:[.55,.55,1.85],rE:[.15,.65,1.6],rH:[.45,.5,1.9],bat:[-.85,-.35,.3]}};
+const SWINGS=[
+ {k:'1',name:'Leg kick · two-hand wrap',desc:"Power swing like Pixel Pro's hitters: a big leg kick, stride, hips fire, then the bat wraps all the way around behind the helmet with both hands, back to the camera.",seq:[['st',.8],['ldK',.38],['sd',.16],['la',.07],['co',.04],['ex',.06],['fo',.55],['fo',.45],['st',.35]]},
+ {k:'2',name:'Toe tap · one-hand finish',desc:'Small toe-tap timing step and a quick, short path. The top hand lets go after contact and the bat finishes high over the front shoulder.',seq:[['st',.8],['ld',.3],['sd',.14],['la',.07],['co',.04],['ex',.06],['fo2',.55],['fo2',.45],['st',.35]]},
+ {k:'3',name:'Wide stance · no stride',desc:'Spread-out contact hitter: barely any stride, just a weight shift and a compact, flat swing that finishes shoulder high.',seq:[['st3',.8],['ld3',.26],['la',.07],['co',.04],['ex',.05],['fo3',.55],['fo3',.45],['st3',.35]]}];
+const BPHASE={st:'Stance',st3:'Stance (wide)',ld:'Load · toe tap',ld3:'Load · weight shift',ldK:'Load · leg kick',sd:'Stride · foot down',la:'Launch · hips fire',co:'Contact',ex:'Extension',fo:'Follow-through (wrap)',fo2:'Follow-through (one hand)',fo3:'Follow-through (short)'};
+const LOOKS=[
+ {k:'A',name:'Athletic',desc:'Tall, athletic build drawn clean and smooth with a thin outline: shiny helmet with earflap, piping, white batting gloves.',o:{bulk:1,k:1}},
+ {k:'B',name:'Slugger',desc:'Same clean style, about 25% bigger through the shoulders, arms and legs. Every hitter looks like a cleanup guy.',o:{bulk:1.25,k:1}},
+ {k:'C',name:'Lean',desc:'Same clean style with a leaner, wiry build, like a leadoff or middle infielder type.',o:{bulk:.88,k:1}}];
+
+/* ---- lab round 3 ---- */
+let SPD=1,TC='#c8102e';const t0=performance.now();
+const Z=2,CW=400*Z,CH=270*Z;
+function scene(c){const g=c.createLinearGradient(0,0,0,CH);g.addColorStop(0,'#2f6b34');g.addColorStop(.55,'#3f8a43');g.addColorStop(1,'#4b9a4d');c.fillStyle=g;c.fillRect(0,0,CW,CH);
+ c.fillStyle='#b98654';c.beginPath();c.ellipse(CW/2,CH-10*Z,CW*.62,78*Z,0,0,7);c.fill();
+ c.strokeStyle='#f4efe2';c.lineWidth=2*Z;c.strokeRect(CW/2-150*Z,CH-58*Z,104*Z,64*Z);c.strokeRect(CW/2+46*Z,CH-58*Z,104*Z,64*Z);
+ c.fillStyle='#f6f3ea';c.beginPath();c.moveTo(CW/2-24*Z,CH-34*Z);c.lineTo(CW/2+24*Z,CH-34*Z);c.lineTo(CW/2+24*Z,CH-26*Z);c.lineTo(CW/2,CH-16*Z);c.lineTo(CW/2-24*Z,CH-26*Z);c.fill()}
+function card(gridId,k,name,desc,draw,canvases=1){const d=document.createElement('div');d.className='opt';
+ d.innerHTML=`<div class="tag">${k}</div><canvas width="${CW}" height="${CH}"></canvas><div class="meta"><h3>${name}</h3><p>${desc}</p><p class="ph"></p></div>`;
+ document.getElementById(gridId).appendChild(d);return{c:d.querySelector('canvas').getContext('2d'),ph:d.querySelector('.ph'),draw}}
+const SKN=['#c98b5e','#f1c27d','#8d5a3b'];
+window.cards=[];
+LOOKS.forEach((L,i)=>cards.push(card('lgrid',L.k,L.name,L.desc,(c,t,ph)=>{const st=seqKF(SWINGS[0].seq,BKF,t);
+ scene(c);drawBatter3D(c,st.K,CW/2-98*Z,CH-30*Z,29*Z,{...L.o,team:TC,uni:'#eceae2',pants:'#eceae2',trim:TC,skin:SKN[i],num:1});ph.textContent='▶ '+BPHASE[st.name]})));
+SWINGS.forEach((S,i)=>cards.push(card('sgrid',S.k,S.name,S.desc,(c,t,ph)=>{const st=seqKF(S.seq,BKF,t);
+ scene(c);drawBatter3D(c,st.K,CW/2-98*Z,CH-30*Z,29*Z,{bulk:1,k:1,team:TC,uni:'#eceae2',pants:'#eceae2',trim:TC,skin:SKN[(i+1)%3],num:1});ph.textContent='▶ '+BPHASE[st.name]})));
+let TF=null;window.setTF=v=>TF=v;let TA=0,TL=null;function loop(now){if(TL!==null)TA+=(now-TL)/1000*SPD;TL=now;const t=TF??TA;for(const k of cards)k.draw(k.c,t,k.ph);requestAnimationFrame(loop)}
 requestAnimationFrame(loop);
+document.querySelectorAll('[data-sp]').forEach(b=>b.onclick=()=>{SPD=+b.dataset.sp;document.querySelectorAll('[data-sp]').forEach(x=>x.classList.toggle('on',x===b))});
+document.querySelectorAll('[data-tc]').forEach(b=>b.onclick=()=>{TC=b.dataset.tc;document.querySelectorAll('[data-tc]').forEach(x=>x.classList.toggle('on',x===b))});
+/* clean pitcher cards: catcher view + side view of the chosen delivery (C) */
+const PSEQ=DELIVERIES[2].seq;
+[['catcher','In-game view (from behind the plate)'],['side','Side view']].forEach(([view,label],i)=>cards.push(card('pgrid',i?'Side':'Game',label,'Same delivery you picked (windup, high three-quarter), now with one connected body and smooth shading.',(c,t,ph)=>{
+ const st=seqKF(PSEQ,KF,t);const g=c.createLinearGradient(0,0,0,CH);g.addColorStop(0,'#2f6b34');g.addColorStop(1,'#4b9a4d');c.fillStyle=g;c.fillRect(0,0,CW,CH);
+ c.fillStyle='#b98654';c.beginPath();c.ellipse(CW/2,CH-18*Z,CW*.34,40*Z,0,0,7);c.fill();c.fillStyle='#f4efe2';c.fillRect(CW/2-14*Z,CH-24*Z,28*Z,5*Z);
+ drawPitcherS(c,st.K,CW/2,CH-22*Z,30*Z,{view,team:TC,uni:'#eceae2',pants:'#eceae2',trim:TC,skin:SKN[1]});ph.textContent='▶ '+(PHASE[st.name]||st.name)})));
 
-}
 </script></body></html>

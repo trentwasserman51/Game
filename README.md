@@ -2,12 +2,12 @@
 
 A retro pixel-art college baseball game. Run a program, recruit, and play your way to Omaha. You bat with timing, pitch with a meter, and field with throw timing.
 
-**Play it:** https://trentwasserman51.github.io/omaha-bound/
-**Style Lab** (pitching mechanics and player sketches): https://trentwasserman51.github.io/omaha-bound/style-lab.html
+**Play it:** https://trentwasserman51.github.io/Game/
+**Style Lab** (pitching mechanics and player sketches): https://trentwasserman51.github.io/Game/style-lab.html
 
 | Batting | Pitching | Fielding |
 |---|---|---|
-| ![Batting](screenshots/batting.png) | ![Pitching](screenshots/pitching.png) | ![Fielding](screenshots/fielding.png) |
+| ![Batting](batting.png) | ![Pitching](pitching.png) | ![Fielding](fielding.png) |
 
 ## How to play
 - **Batting:** tap the field as the pitch reaches the zone. Early swings pull the ball and late swings go the other way. Steal on the leg kick, or square around to bunt.
@@ -23,10 +23,10 @@ Best played with your phone turned sideways. Saves stay in the browser on each d
 - Pixel renderer with shading and outlines, a 3D pitching rig, real pitch physics (drag, gravity, spin), and one shared timeline for every ball in play.
 
 ## Publish with GitHub Pages
-1. Create a new **public** repository named `omaha-bound`.
-2. Upload every file in this folder, including `.nojekyll` and the `screenshots` folder.
+1. This repository is `Game` (public).
+2. Upload `index.html`, `style-lab.html`, `README.md` and the three screenshots to the top level of the repository.
 3. Go to **Settings → Pages → Build and deployment**, set **Source: Deploy from a branch** and **Branch: `main` / `(root)`**, then click **Save**.
-4. After about a minute, the game is live at `https://trentwasserman51.github.io/omaha-bound/`.
+4. After about a minute, the game is live at `https://trentwasserman51.github.io/Game/`.
 
 To update it later, replace `index.html` and commit. Pages redeploys automatically.
 

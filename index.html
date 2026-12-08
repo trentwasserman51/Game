@@ -141,6 +141,7 @@ details summary{cursor:pointer;font:10px 'Press Start 2P',monospace;color:var(--
 .pen-r{display:flex;width:100%;align-items:center;gap:10px;text-align:left;background:#141a38;color:var(--ink);border:2px solid #000;padding:8px;margin:4px 0;cursor:pointer;font:18px/1.2 'VT323',monospace;min-height:48px}.pen-r.on{border-color:var(--acc)}.pen-r:disabled{opacity:.45;cursor:default}.pen-r .n{flex:1;min-width:0}.pen-r .sub{display:block;color:var(--dim);font-size:15px}.pen-r .r{white-space:nowrap}
 .enb{display:inline-block;width:46px;height:7px;background:#0d1230;border:1px solid #000;vertical-align:1px}.enb b{display:block;height:100%}
 .ldrs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:10px}.ldr{background:#141a38;border:2px solid #000;padding:8px}.ldr h4{font:9px 'Press Start 2P',monospace;color:var(--acc);margin:0 0 6px}.lr{display:flex;gap:8px;align-items:baseline;font-size:17px;padding:2px 0}.lr .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lr .k{color:var(--dim);width:14px}
+.def-row select{flex:1;min-width:0;font:18px 'VT323',monospace;background:#0d1230;color:var(--ink);border:2px solid #000;padding:6px;min-height:40px}
 .sw-row{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}.swb{width:30px;height:30px;border:3px solid #000;border-radius:3px;cursor:pointer;padding:0}.swb.on{outline:3px solid var(--acc);outline-offset:1px}
 .uni-wrap{display:grid;grid-template-columns:minmax(0,180px) 1fr;gap:12px;align-items:start}.uni-wrap canvas{width:100%;height:auto;border:3px solid #000;background:#2f6b34}@media(max-width:520px){.uni-wrap{grid-template-columns:1fr}.uni-wrap canvas{max-width:220px;margin:0 auto;display:block}}
 .li .sub{display:block;color:var(--dim);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.li .n{min-width:0;flex:1}
@@ -238,7 +239,7 @@ function person(p,ti,juco){
  p.fn=pick(FIRST);p.ln=pick(LASTN);p.n=p.fn+' '+p.ln;Object.assign(p,bodyOf(p.t,p.pow));
  p.home=homeTown(ti);if(p.t==='P')p.th=R()<.35?'L':'R';else p.th=['SS','2B','3B','C'].includes(p.pos)?'R':(R()<.12?'L':'R');
  if(p.t==='H'&&p.th==='L'&&p.hand==='R'&&R()<.5)p.hand='L';
- p.num=rint(1,55);if(juco)p.juco=jucoName(p.home);if(p.t==='P')genArsenal(p);
+ p.num=rint(1,55);if(juco)p.juco=jucoName(p.home);if(p.t==='P')genArsenal(p,ti);
  return p}
 /* ---------- stats: current season + every past season ---------- */
 const YEAR=s=>2026+s;// season 1 is the spring 2027 season
@@ -272,13 +273,30 @@ function mkH(st,yr,pos,base){const b=base!=null?base+(yr-2)*3:26+st*9+(yr-1)*3,r
 function mkP(st,yr,pos,base){const b=base!=null?base+(yr-2)*3:26+st*9+(yr-1)*3,r=()=>clamp(b+rint(-9,9),20,95);return person({id:S.uid++,t:'P',n:'',pos,yr,sk:pick(SKIN),stf:r(),ctl:r(),sta:clamp(pos==='SP'?b+rint(4,14):b-rint(5,15),20,95),st:blank('P'),hist:[]},S.me)}
 const P=id=>S.players.find(p=>p.id===id);
 const lineup=()=>S.hO.slice(0,9).map(P);
-function syncOrders(){const ids=new Set(S.players.map(p=>p.id));S.hO=S.hO.filter(i=>ids.has(i));S.pO=S.pO.filter(i=>ids.has(i));for(const p of S.players){const o=p.t==='H'?S.hO:S.pO;if(!o.includes(p.id))o.push(p.id)}}
+function syncOrders(){const ids=new Set(S.players.map(p=>p.id));S.hO=S.hO.filter(i=>ids.has(i));S.pO=S.pO.filter(i=>ids.has(i));for(const p of S.players){const o=p.t==='H'?S.hO:S.pO;if(o.includes(p.id))continue;if(o===S.pO&&o.length>=7)o.splice(o.length-3,0,p.id);else o.push(p.id)}fixDef()}
+/* bullpen roles: the bottom two arms on the staff list are the closers, the one above them is the setup man */
+function roleOf(p){const i=S.pO.indexOf(p.id),L=S.pO.length;if(i<0)return'';if(i<4)return['FRI','SAT','SUN','MID'][i];if(L>=7&&i>=L-2)return'CL';if(L>=7&&i===L-3)return'SU';return'RP'}
+function setRoles(){if(S.pO.length<7)return;const rot=S.pO.slice(0,4),pen=S.pO.slice(4).map(P).filter(Boolean).sort((a,b)=>ovr(b)-ovr(a)),top=pen.slice(0,3).map(p=>p.id);S.pO=[...rot,...S.pO.slice(4).filter(i=>!top.includes(i)),top[2],top[1],top[0]];S.roles=1}
+/* defense: one player at every position plus a DH. Infielders play the infield, outfielders the outfield, only catchers catch */
+const DPOS=['C','1B','2B','SS','3B','LF','CF','RF','DH'],IFP=['1B','2B','SS','3B','IF'],OFP=['LF','CF','RF','OF'];
+function canPlay(p,slot){if(!p||p.t!=='H')return false;if(slot==='DH')return true;if(slot==='C')return p.pos==='C';if(['1B','2B','SS','3B'].includes(slot))return IFP.includes(p.pos)||(slot==='1B'&&p.pos==='DH');return OFP.includes(p.pos)}
+const fitScore=(p,slot)=>(p.con+p.pow+p.spd)/3+(slot==='DH'?0:p.def*(['C','SS','CF','2B'].includes(slot)?.9:.5))+(p.pos===slot?15:0)-(slot==='1B'&&p.pos==='DH'?6:0);
+function fixDef(){S.def=S.def||{};const hs=S.players.filter(p=>p.t==='H'),used=new Set();
+ for(const k of DPOS){const p=P(S.def[k]);if(!p||!canPlay(p,k)||used.has(p.id))S.def[k]=null;else used.add(p.id)}
+ for(const k of['C','SS','CF','2B','3B','1B','LF','RF','DH'])if(!S.def[k]){const c=hs.filter(p=>!used.has(p.id)&&canPlay(p,k)).sort((a,b)=>fitScore(b,k)-fitScore(a,k))[0]||hs.filter(p=>!used.has(p.id))[0];if(c){S.def[k]=c.id;used.add(c.id)}}
+ // batting order keeps its order for the nine starters; everyone else is on the bench
+ const st=DPOS.map(k=>S.def[k]).filter(Boolean),order=S.hO.filter(i=>st.includes(i));for(const i of st)if(!order.includes(i))order.push(i);S.hO=[...order,...S.hO.filter(i=>!st.includes(i))]}
+const posOf=p=>{if(!p||p.opp||!S.def)return p&&p.pos;const k=DPOS.find(k=>S.def[k]===p.id);return k||p.pos};
+function setDef(slot,id){const q=DPOS.find(k=>S.def[k]===id),old=S.def[slot];
+ if(q){S.def[q]=old&&canPlay(P(old),q)?old:null}
+ else if(old){const a=S.hO.indexOf(old),b=S.hO.indexOf(id);if(a>=0&&b>=0)[S.hO[a],S.hO[b]]=[S.hO[b],S.hO[a]]}
+ S.def[slot]=id;fixDef();save()}
 const prestige=()=>clamp(1+Math.floor(S.fans/22),1,5);
 const team=i=>({n:TEAMS[i].n,a:TEAMS[i].a,c:TEAMS[i].c,o:S.rat[i],ti:i});
 
 function newCareer(ti){
  const t=TEAMS[ti],cf=CONFS[t.conf];
- S={v:2,nT:TEAMS.length,uid:1,me:ti,conf:t.conf,school:t.n,abbr:t.a,col:[t.c,trimOf(t.c)],rat:TEAMS.map(x=>rint(CONFS[x.conf].lo,CONFS[x.conf].hi)),season:1,week:0,pp:12,morale:60,fac:{cages:1,weights:1,speed:1,pitch:1,stadium:1},players:[],hO:[],pO:[],w:0,l:0,phase:'season',post:0,titles:0,rot:0,playFrom:7,pitchOn:true,recent:[],recruits:[],offMsgs:[],history:[],postOpp:null};
+ S={v:2,nT:TEAMS.length,uid:1,me:ti,conf:t.conf,school:t.n,abbr:t.a,col:[t.c,trimOf(t.c)],rat:TEAMS.map(x=>rint(CONFS[x.conf].lo,CONFS[x.conf].hi)),season:1,week:0,pp:12,morale:60,fac:{cages:1,weights:1,speed:1,pitch:1,stadium:1},players:[],hO:[],pO:[],w:0,l:0,phase:'season',post:0,titles:0,rot:0,playFrom:7,pitchOn:true,recent:[],recruits:[],offMsgs:[],history:[],postOpp:null,velo2:1};
  const o=S.rat[ti];S.fans=clamp(o-38,8,40);
  // about 30% of every roster came up through junior college; they arrive as juniors
  const yrJ=()=>{const j=R()<.3;return{j,yr:j?rint(3,4):rint(1,4)}};
@@ -286,7 +304,7 @@ function newCareer(ti){
  ['C','1B','2B','SS','3B','LF','CF','RF','DH','C','IF','OF','SS','1B','OF','IF','C'].forEach((p,i)=>{const{j,yr}=yrJ(),pl=mkH(0,yr,p,o+rint(-5,3)-(i>8?6+(i-9):0));if(j)pl.juco=jucoName(pl.home);S.players.push(makePast(pl,t.n))});
  ['SP','SP','SP','SP','SP','SP','RP','RP','RP','RP','RP','RP','RP','RP','RP','RP','RP'].forEach(p=>{const{j,yr}=yrJ(),pl=mkP(0,yr,p,o+rint(-5,3)-(S.players.filter(x=>x.t==='P').length>=8?5:0));if(j)pl.juco=jucoName(pl.home);S.players.push(makePast(pl,t.n))});
  S.hO=S.players.filter(p=>p.t==='H').sort((a,b)=>ovr(b)-ovr(a)).map(p=>p.id);
- S.pO=S.players.filter(p=>p.t==='P').sort((a,b)=>(b.pos==='SP')-(a.pos==='SP')||ovr(b)-ovr(a)).map(p=>p.id);
+ S.pO=S.players.filter(p=>p.t==='P').sort((a,b)=>(b.pos==='SP')-(a.pos==='SP')||ovr(b)-ovr(a)).map(p=>p.id);setRoles();S.def={};fixDef();
  mkSched();makePoll(`PRESEASON AP TOP 25 · ${YEAR(S.season)}`);save();
 }
 function mkSched(){
@@ -319,10 +337,12 @@ function computeRPI(){
  const oowp=S.tr.map(t=>t.g.length?t.g.reduce((s,[o])=>s+owp[o],0)/t.g.length:.5);
  // quality of each win or loss: beating a big program counts a lot, losing to a small one hurts a lot
  const ql=S.tr.map(t=>t.g.length?t.g.reduce((s,[o,won])=>{const q=.6*pr[o]+.4*wp[o];return s+(won?q:-(1-q))},0)/t.g.length:0);
- return TEAMS.map((_,i)=>({i,rpi:.25*wp[i]+.3*owp[i]+.1*oowp[i]+.2*pr[i]+.15*(ql[i]+1)/2,w:S.tr[i].w,l:S.tr[i].l,pr:pr[i]})).sort((a,b)=>b.rpi-a.rpi).map((x,k)=>({...x,rk:k+1}));
+ // RPI: mostly results and schedule strength, with a smaller dose of program prestige
+ // AP score: the voters lean harder on big-name programs and big-name wins
+ return TEAMS.map((_,i)=>({i,rpi:.27*wp[i]+.34*owp[i]+.12*oowp[i]+.12*pr[i]+.15*(ql[i]+1)/2,ap:.25*wp[i]+.3*owp[i]+.1*oowp[i]+.2*pr[i]+.15*(ql[i]+1)/2,w:S.tr[i].w,l:S.tr[i].l,pr:pr[i]})).sort((a,b)=>b.rpi-a.rpi).map((x,k)=>({...x,rk:k+1}));
 }
 function makePoll(label){
- const games=S.tr?Math.max(...S.tr.map(t=>t.w+t.l)):0,wgt=Math.min(.85,games/24),rp=computeRPI(),rr={};rp.forEach(x=>rr[x.i]=x.rk);
+ const games=S.tr?Math.max(...S.tr.map(t=>t.w+t.l)):0,wgt=Math.min(.95,games/8),rp=computeRPI().slice().sort((a,b)=>b.ap-a.ap),rr={};rp.forEach((x,k)=>rr[x.i]=k+1);
  const prev={};(S.lastPoll||[]).forEach(x=>prev[x.i]=x.rk);
  const sc=TEAMS.map((_,i)=>{const pre=prestigeOf(i)+(R()-.5)*.06,rpiP=1-(rr[i]-1)/TEAMS.length;let v=(1-wgt)*pre+wgt*rpiP;if(prev[i])v+=.025*(26-prev[i])/25;return{i,v}}).sort((a,b)=>b.v-a.v).slice(0,25);
  const top=sc[0].v,poll=sc.map((x,k)=>({i:x.i,rk:k+1,prev:prev[x.i]||null,w:S.tr?S.tr[x.i].w:0,l:S.tr?S.tr[x.i].l:0,pts:Math.round(1550*(x.v/top)-k*18),fp:k===0?rint(28,50):k<3?rint(0,8):0}));
@@ -543,12 +563,15 @@ function phys(pt){const ty=TYP[pt.k],sl=SLOTS[pt.slot||'h34'],lf=pt.lh?-1:1,v0=p
  const ax=ty.ax*sl.hm*lf*(pt.mv||1),az=-32.2+(ty.az+32.2)*sl.vm;Object.assign(pt,{T,v0,D,ax,az,vx:(pt.tx-pt.rx-.5*ax*T*T)/T,vz:(pt.tz-pt.rz-.5*az*T*T)/T});return pt}
 /* every pitcher gets his own arm slot and mix of pitches */
 const ARS_T=[[48,['FB','CB','CH','SL','CT']],[15,['SI','SL','CH','FB','CB']],[12,['FB','CB','SP','SL','CH']],[13,['FB','CT','SL','CH','CB']],[10,['FB','SL','CH','CB','SP']]];
-function genArsenal(p){const rp=p.pos==='RP',r=R();
+/* velocity depends on the program: low-major staffs sit about 87 with a couple of 93-94 arms, a strong Sun Belt team about 90 topping out 96-97, the SEC about 92 topping out 99 */
+const velBase=ti=>{if(ti==null||!S||!S.rat)return 89.5;const l=.6*confMid(ti)+.4*S.rat[ti];return clamp(87.5+(l-42)*.18,87.3,92.8)};
+function fbVel(p,ti){const rp=p.pos==='RP';return Math.round(clamp(velBase(ti)-1.1+gauss()*2.2+((p.stf||55)-((S&&S.rat&&ti!=null)?S.rat[ti]:55))*.025+(rp?1:0)-(p.slot==='side'?2:0)+(p.th==='L'?-1:0)+(R()<.2?rint(4,7):0),81,Math.min(99,velBase(ti)+8)))}
+function genArsenal(p,ti){const rp=p.pos==='RP',r=R();if(ti==null)ti=p.ti!=null?p.ti:(S?S.me:null);
  p.slot=p.slot||(()=>{const w=rp?[8,26,30,21,15]:[10,32,32,18,8],ks=['otp','h34','34','l34','side'];let x=R()*100;for(let i=0;i<5;i++){if(x<w[i])return ks[i];x-=w[i]}return'34'})();
  let tw=ARS_T.map(t=>t[0]*(t[1][0]==='SI'&&(p.slot==='l34'||p.slot==='side')?2.2:1)),tot=tw.reduce((a,b)=>a+b),x=R()*tot,tpl=ARS_T[0][1];for(let i=0;i<tw.length;i++){if(x<tw[i]){tpl=ARS_T[i][1];break}x-=tw[i]}
- const n=rp?(R()<.7?3:4):(R()<.75?4:5),fb=Math.round(clamp(85+((p.stf||55)-50)*.2+gauss()*1.6+(rp?1.5:0)-(p.slot==='side'?2:0)+(p.th==='L'?-1:0),81,99));
+ const n=rp?(R()<.7?3:4):(R()<.75?4:5),fb=fbVel(p,ti);
  const off={FB:0,SI:-1,CT:-5,SL:-9,CH:-9,CB:-14,SP:-8};
- p.ars=tpl.slice(0,n).map((k,i)=>({k,v:Math.round(fb+off[k]+rint(-1,1)),q:clamp(Math.round((p.stf||55)+rint(-10,10)-(i>2?4:0)),25,99)}));
+ p.ars=tpl.slice(0,n).map((k,i)=>({k,v:Math.min(99,Math.round(fb+off[k]+rint(-1,1))),q:clamp(Math.round((p.stf||55)+rint(-10,10)-(i>2?4:0)),25,99)}));
  return p}
 const arsOf=p=>p&&p.ars&&p.ars.length?p.ars:[{k:'FB',v:90,q:55},{k:'SL',v:81,q:55},{k:'CH',v:81,q:55},{k:'CB',v:76,q:55}];
 const arsStr=p=>arsOf(p).map(a=>`${SHORT[a.k]} ${a.v}`).join(' · ');
@@ -571,10 +594,14 @@ function newGame(opp,home,post){
  restArms();
  const sp=starterFor();
  G={id:++gid,pcs:{},uMe:myUni(home),uOp:oppUni(opp.ti,!home),opp,home,post,inning:1,top:true,sc:{us:0,them:0},hits:{us:0,them:0},outs:0,b:0,s:0,bases:[null,null,null],bi:0,obi:0,sp,pit:sp,pc:0,used:new Set([sp.id]),pl:{},oppL:mkOppL(opp.o),opn:nm(),gs:{},from:S.playFrom,mode:'msg',bunt:false,bat:null,pt:null,play:null,cheer:0,tgt:{x:0,z:ZZ},selK:'FB',lastK:null,live:false,rel:0,swingAt:0};
- G.oppP=genArsenal({pos:'SP',stf:clamp(opp.o+rint(-4,8),35,95),th:R()<.35?'L':'R'});
+ G.oppP=genArsenal({pos:'SP',stf:clamp(opp.o+rint(-4,8),35,95),th:R()<.35?'L':'R'},opp.ti);
 }
 function creditP(o,r){const x=G.pl[G.pit.id]||(G.pl[G.pit.id]={o:0,r:0});x.o+=o;x.r+=r}
-function bestPen(){const c=S.pO.slice(4).map(P).filter(p=>p&&!G.used.has(p.id)),fresh=c.filter(p=>enOf(p)>=45),pool=fresh.length?fresh:c.length?c:S.pO.map(P).filter(p=>!G.used.has(p.id));
+// save spot: closers in the 9th with a 1-3 run lead, the setup man in the 8th; otherwise keep them for late
+function penSpot(){const lead=G.sc.us-G.sc.them;if(G.inning>=9&&lead>=0&&lead<=3)return'CL';if(G.inning===8&&lead>=0&&lead<=3)return'SU';return''}
+function bestPen(){const c0=S.pO.slice(4).map(P).filter(p=>p&&!G.used.has(p.id)),spot=penSpot(),fr=x=>x.filter(p=>enOf(p)>=45);
+ if(spot){const want=fr(c0.filter(p=>roleOf(p)===spot)),alt=spot==='SU'?[]:fr(c0.filter(p=>roleOf(p)==='SU'));const w=want.length?want:alt;if(w.length)return w.sort((a,b)=>enOf(b)-enOf(a)||ovr(b)-ovr(a))[0]}
+ const keep=G.inning>=8&&G.sc.us>=G.sc.them,mid=c0.filter(p=>!['CL','SU'].includes(roleOf(p))),c=fr(mid).length||!keep?(fr(mid).length?mid:c0):c0,fresh=c.filter(p=>enOf(p)>=45),pool=fresh.length?fresh:c.length?c:S.pO.map(P).filter(p=>!G.used.has(p.id));
  return pool.sort((a,b)=>ovr(b)*(.55+enOf(b)/220)-ovr(a)*(.55+enOf(a)/220))[0]}
 function gs(b){return G.gs[b.id]||(G.gs[b.id]={h:0,ab:0,hr:0,rbi:0})}
 function rec(b,ev,a){
@@ -687,7 +714,7 @@ function throwPitch(power,acc){
  pt.inZ=Math.abs(pt.tx)<=ZW&&Math.abs(pt.tz-ZZ)<=ZH;phys(pt);
  const b=G.bat,skill=b.con*.6+b.pow*.4;
  const edge=pt.inZ?Math.min(ZW-Math.abs(pt.tx),ZH-Math.abs(pt.tz-ZZ)):-(Math.max(0,Math.abs(pt.tx)-ZW)+Math.max(0,Math.abs(pt.tz-ZZ)-ZH));
- pt.q=p.stf+(mph-(86+ty.dm))*1.8+(k!==G.lastK?4:0)-fat*15+(pt.inZ&&edge<.25?6:0)+(acc>.9?4:0);
+ pt.q=p.stf+(mph-(88.5+ty.dm))*1.8+(k!==G.lastK?4:0)-fat*15+(pt.inZ&&edge<.25?6:0)+(acc>.9?4:0);
  pt.edge=edge;
  let sw=pt.inZ?.66:clamp(.32+edge*.35,.04,.34);
  if(G.s===2)sw+=pt.inZ?.2:.1;if(G.b===3&&G.s<2)sw-=.3;
@@ -814,6 +841,10 @@ function fMove(pl,k,t0,to,act='run',bow=0){const f=pl.F[k],from=lerpK(f.path,t0)
 const fAct=(pl,k,t0,t1,act,tg)=>pl.F[k].acts.push([t0,t1,act,tg]);
 const atBase=(pl,k,b)=>d2(lastK(pl.F[k].path)[1],b)<1;
 function retime(r,t,arr){const f=lerpK(r.k,t),end=lastK(r.k)[1];r.k=r.k.filter(p=>p[0]<t);r.k.push([t,f],[Math.max(t+.05,arr),end])}
+// after a throw changes the plan, runners carry on from exactly where they are: nobody stands still and then pops forward
+function keepPaths(pl,old,t){if(!old)return;for(const r of pl.runners){const o=old.find(x=>x.p===r.p&&x.f===r.f);if(!o)continue;
+ if(o.to===r.to){r.k=o.k;continue}
+ const pos=lerpK(o.k,t),rem=Math.abs(r.to-pos),k=o.k.filter(q=>q[0]<t);k.push([t,pos]);if(rem>.01)k.push([Math.max(t+.12,t+rem*T90(r.p)*.85,lastK(r.k)[0]>t?Math.min(lastK(r.k)[0],t+rem*T90(r.p)*1.1):0),r.to]);r.k=k}}
 function mkRunners(pl){
  const ev=pl.ev,run=G.steal?G.steal.from:0;
  pl.runners=pl.adv.mv.map(m=>{
@@ -946,6 +977,7 @@ function startPlay(ev,ang,dist,force){
  const anyOn=G.bases.some(Boolean);
  pl.meter=!G.simAB&&!battingUs()&&G.live&&((ev==='GO'||ev==='SAC')&&adv.mv.some(m=>m.f===0&&m.t==='out')||(anyOn&&ev==='FO')||['1B','2B','3B'].includes(ev));// every ball that gets to the outfield needs a throw
  pl.kind=(ev==='GO'||ev==='SAC')?'ground':'tag';
+ if(pl.kind==='ground'&&G.live){const plan=runPlan(pl);pl.adv={...pl.adv,mv:plan.map(r=>({p:r.p,f:r.f,t:r.to}))};mkRunners(pl)}
  // the computer's fielders play the same clock: the throw goes to the best base and the call is made on real timing
  pl.auto=!pl.meter&&G.live&&(ev==='GO'||ev==='SAC');
  if(G.simAB&&!pl.meter&&!pl.auto&&!battingUs()){}
@@ -959,7 +991,7 @@ function doRelay(u){
  const TA2=Math.max(tt+.12*GS+thrT(from,BASES[1])+({ok:.06,pull:.06,weak:.2}[zone]||0)*GS,rdy+.06),out=zone!=='err'&&zone!=='pull'&&TA2<d.bat.ra-.02;
  let mv=pl.adv.mv.map(m=>m.f===0?(out?{...m,t:'out',tgt:1}:zone==='err'?{...m,t:2}:m):m);const outs=pl.adv.o+(out?1:0);
  const{nb,runs}=settleRuns(mv,G.outs+outs);pl.adv={nb,runs,o:outs,mv,rbi:outs>=2?0:runs};pl.ev=outs>=2?'GO':'FC';
- mkRunners(pl);for(const r of pl.runners){if(r.out)r.outAt=r.to===1?TA2:d.TA1}
+ const old0=pl.runners;mkRunners(pl);keepPaths(pl,old0,tt);for(const r of pl.runners){if(r.out)r.outAt=r.to===1?TA2:d.TA1}
  if(zone==='err')throwSeg(pl,d.cov,tt,[BASES[1][0]+14,BASES[1][1]-6],null);else throwSeg(pl,d.cov,tt,BASES[1],recv,TA2);
  pl.marks.push({t:out?TA2:Math.max(TA2,d.bat.ra),b:1,x:out?'OUT':zone==='err'?'E':'SAFE'});
  d.wait=false;d.done=true;pl.end=calcEnd(pl);pl.t0+=now-pl.pausedAt;pl.pausedAt=0;G.mode='play';hud()}
@@ -1034,7 +1066,7 @@ function drawPad(c,now){const pl=G.play,[cx,cy]=PAD.c,hot=pl.hot||new Set(),pul=
 // hit the cutoff man: no play on anybody, but nobody takes an extra base on the throw
 function cutThrow(pl,tt){const from=lerpK(pl.F[pl.fk].path,tt),cut=from[0]<0?'SS':'2B',spot=lerp2(BASES[2],from,Math.min(.5,70/Math.max(70,d2(BASES[2],from))));
  fMove(pl,cut,Math.max(REACT,tt-.6*GS),spot);const plan=runPlan(pl),mv=plan.map(r=>r.to===-1?{p:r.p,f:r.f,t:'out'}:{p:r.p,f:r.f,t:Math.min(4,Math.round(r.to))}),outs=plan.filter(r=>r.to===-1).length;
- const{nb,runs}=settleRuns(mv,G.outs+outs);pl.adv={nb,runs,o:outs,mv,rbi:runs};mkRunners(pl);throwSeg(pl,pl.fk,tt,spot,cut);G.call={t:'HIT THE CUTOFF',until:performance.now()+900,c:'#4be08b'}}
+ const{nb,runs}=settleRuns(mv,G.outs+outs);pl.adv={nb,runs,o:outs,mv,rbi:runs};const old0=pl.runners;mkRunners(pl);keepPaths(pl,old0,tt-.3*GS);throwSeg(pl,pl.fk,tt,spot,cut);G.call={t:'HIT THE CUTOFF',until:performance.now()+900,c:'#4be08b'}}
 function settleRuns(mv,outsAfter){let runs=0;const nb=[null,null,null];for(const m of mv){if(m.t==='out')continue;if(m.t>=4)runs++;else if(m.t>0)nb[m.t-1]=m.p}return{nb,runs:outsAfter>=3?0:runs}}
 function resolvePick(pl,b,zone,tt){
  if(b===5)return cutThrow(pl,tt);
@@ -1066,7 +1098,7 @@ function resolvePick(pl,b,zone,tt){
  const{nb,runs}=settleRuns(mv,G.outs+outs);
  pl.adv={nb,runs,o:outs,mv,rbi:pl.kind==='ground'&&outs===2?0:runs};
  if(pl.kind==='ground'){const batOut=mv.find(m=>m.f===0).t==='out';pl.ev=zone==='err'?'E':outs===0?(pl.infield=1,'1B'):batOut?'GO':'FC'}
- mkRunners(pl);
+ const old0=pl.runners;mkRunners(pl);keepPaths(pl,old0,tt-.4*GS);
  // hold the safe runners to their real arrival, and put the out runner at the bag just after the ball
  for(const r of pl.runners){const c0=calls.find(c=>c[1]===Math.round(r.to)&&c[2]==='OUT');if(r.out&&c0){r.outAt=c0[0];if(lastK(r.k)[0]<c0[0])retime(r,tt,c0[0]+.08)}}
  if(zone==='err')throwSeg(pl,pl.fk,tt,[tgt[0]+(tgt[0]-from[0])*.25+8,tgt[1]+(tgt[1]-from[1])*.25+8],null);
@@ -1774,7 +1806,7 @@ function drawHUD(c,now){
  const field=G.camMode==='field';
  if(!field&&G.live&&G.bat){const b=G.bat,us_=battingUs();panel(c,6,H-26,190,20);
   const g=us_?(G.gs[b.id]||{h:0,ab:0}):null,avg=us_&&b.st&&b.st.ab?(b.st.h/b.st.ab).toFixed(3).replace(/^0/,''):'';
-  txt(c,sn(b),12,H-12,'#fff','left',7,null);txt(c,us_?`${b.pos} ${avg||'.000'} ${g.h}-${g.ab}`:`${b.pos} ${b.con}/${b.pow}`,190,H-12,'#ffd23f','right',6,null);
+  txt(c,sn(b),12,H-12,'#fff','left',7,null);txt(c,us_?`${posOf(b)} ${avg||'.000'} ${g.h}-${g.ab}`:`${b.pos} ${b.con}/${b.pow}`,190,H-12,'#ffd23f','right',6,null);
   if(us_){panel(c,124,6,114,20);}const pn=us_?sn({n:G.opn}):'';if(us_)txt(c,pn,129,20,'#fff','left',6,null);if(us_)txt(c,(G.oppP&&G.oppP.th==='L'?'LHP':'RHP'),233,20,'#9fd6ff','right',5,null)}
  if(!field&&G.rel&&G.pt&&['pitch','between'].includes(G.mode))txt(c,`${TYP[G.pt.k].n} ${G.pt.mph}`,CX,14,'#ffd23f','center',7);
  if(G.call&&now<G.call.until){if(G.call.big){const t=G.call.t,isB=/^BALL/.test(t);c.font='20px "Press Start 2P",monospace';c.textAlign='center';const y=74;c.lineJoin='round';c.strokeStyle='#1c1016';c.lineWidth=6;c.strokeText(t,CX,y);const g=c.createLinearGradient(0,y-20,0,y);g.addColorStop(0,isB?'#e8f6ff':'#ffd36a');g.addColorStop(1,isB?'#8fd0ff':'#f08a1c');c.fillStyle=g;c.fillText(t,CX,y);c.fillStyle='rgba(255,255,255,.25)';for(let k=0;k<3;k++)c.fillRect(CX-90,y-16+k*6,180,1)}
@@ -1881,8 +1913,8 @@ $('#bAlign').onclick=()=>{if(!G||G.mode!=='aim')return;const cur=G.align||'norma
  modal(`<h3>DEFENSIVE ALIGNMENT</h3><p class="dim" style="margin-top:0">Stays set until you change it.</p>${ALIGNS.map(([k,l])=>`<button class="pen-r${k===cur?' on':''}" data-al="${k}"><span class="n">${l}<span class="sub">${tip[k]}</span></span>${k===cur?'<span class="r" style="color:var(--acc)">✓</span>':''}</button>`).join('')}<button class="btn alt" style="width:100%;margin-top:10px" id="mOk">CLOSE</button>`,()=>{});
  $('#mBody').querySelectorAll('[data-al]').forEach(b=>b.onclick=()=>{G.align=b.dataset.al;FPC.key='';closeModal();G.call={t:ALIGNS.find(a=>a[0]===G.align)[1],until:performance.now()+900,c:'#ffd23f'}})};
 function openPen(){const list=S.pO.map(P).filter(p=>p&&p.id!==G.pit.id);
- const row=p=>{const used=G.used.has(p.id),e=Math.round(enOf(p));return`<button class="pen-r" data-pen="${p.id}" ${used?'disabled':''}><span class="n">${esc(p.n)} <span class="dim">${p.pos}${S.pO.indexOf(p.id)<4?' · rotation':''}</span><span class="sub" style="white-space:normal">${p.th==='L'?'LHP':'RHP'} · ${SLOTS[p.slot||'h34'].n} · ${arsStr(p)}</span><span class="sub">STF ${p.stf} · CTL ${p.ctl} · STA ${p.sta}${p.lastPC?` · threw ${p.lastPC} last time`:''}${used?' · already pitched today':''}</span></span><span class="r"><i class="enb"><b style="width:${e}%;background:${e>=70?'var(--grn)':e>=40?'var(--acc)':'var(--red)'}"></b></i> ${e}%</span></button>`};
- modal(`<h3>BULLPEN</h3><p class="dim" style="margin-top:0">${esc(sn(G.pit))} has thrown ${G.pc} pitches. Pick who comes in. Tired arms lose their stuff sooner.</p>${list.filter(p=>S.pO.indexOf(p.id)>=4).map(row).join('')}<div class="div">STARTERS</div>${list.filter(p=>S.pO.indexOf(p.id)<4).map(row).join('')}<button class="btn alt" style="width:100%;margin-top:10px" id="mOk">KEEP ${esc(sn(G.pit).toUpperCase())} IN</button>`,()=>{});
+ const row=p=>{const used=G.used.has(p.id),e=Math.round(enOf(p));return`<button class="pen-r" data-pen="${p.id}" ${used?'disabled':''}><span class="n">${esc(p.n)} <span class="dim">${{CL:'CLOSER',SU:'SETUP'}[roleOf(p)]||p.pos}${S.pO.indexOf(p.id)<4?' · rotation':''}</span><span class="sub" style="white-space:normal">${p.th==='L'?'LHP':'RHP'} · ${SLOTS[p.slot||'h34'].n} · ${arsStr(p)}</span><span class="sub">STF ${p.stf} · CTL ${p.ctl} · STA ${p.sta}${p.lastPC?` · threw ${p.lastPC} last time`:''}${used?' · already pitched today':''}</span></span><span class="r"><i class="enb"><b style="width:${e}%;background:${e>=70?'var(--grn)':e>=40?'var(--acc)':'var(--red)'}"></b></i> ${e}%</span></button>`};
+ modal(`<h3>BULLPEN</h3><p class="dim" style="margin-top:0">${esc(sn(G.pit))} has thrown ${G.pc} pitches. Pick who comes in. Tired arms lose their stuff sooner.${penSpot()==='CL'?' <b style="color:var(--acc)">Save spot: closer time.</b>':penSpot()==='SU'?' <b style="color:var(--acc)">8th inning lead: setup man time.</b>':''}</p>${list.filter(p=>S.pO.indexOf(p.id)>=4).map(row).join('')}<div class="div">STARTERS</div>${list.filter(p=>S.pO.indexOf(p.id)<4).map(row).join('')}<button class="btn alt" style="width:100%;margin-top:10px" id="mOk">KEEP ${esc(sn(G.pit).toUpperCase())} IN</button>`,()=>{});
  $('#mBody').querySelectorAll('[data-pen]').forEach(b=>b.onclick=()=>{const n=P(+b.dataset.pen);closeModal();if(!n||G.mode!=='aim')return;swapPit(n);say('PITCHING CHANGE',`${n.n} (${n.pos}) takes the mound`,1200,aimPitch)});}
 function pauseGame(){if(!G||G.mode==='over'||GPZ!=null)return;GPZ=_rnow();
  modal(`<h3>PAUSED</h3><p class="dim" style="margin-top:0">${G.top?'Top':'Bottom'} ${ord(G.inning)} · ${esc(S.abbr)} ${G.sc.us}, ${esc(G.opp.a)} ${G.sc.them}</p>
@@ -1959,11 +1991,17 @@ function hHome(){
 }
 function hitLine(p){return p.t==='H'?`${p.pos} · CON ${p.con} POW ${p.pow} SPD ${p.spd}`:`${p.pos} · STF ${p.stf} CTL ${p.ctl} STA ${p.sta}`}
 function hLineup(){
- const hl=S.hO.map((id,i)=>{const p=P(id);return(i===9?'<div class="div">BENCH</div>':'')+`<div class="li${selH===i?' sel':''}" data-h="${i}"><span class="k">${i<9?i+1:'–'}</span><span class="n">${esc(p.n)}</span><span class="r">${p.pos} ${p.con}/${p.pow}/${p.spd}</span></div>`}).join('');
- const pl=S.pO.map((id,i)=>{const p=P(id);return(i===4?'<div class="div">BULLPEN</div>':'')+`<div class="li${selP===i?' sel':''}" data-p="${i}"><span class="k">${i<4?['FRI','SAT','SUN','MID'][i]:'RP'}</span><span class="n">${esc(p.n)}<span class="sub"><i class="enb"><b style="width:${Math.round(enOf(p))}%;background:${enOf(p)>=70?'var(--grn)':enOf(p)>=40?'var(--acc)':'var(--red)'}"></b></i> ${Math.round(enOf(p))}% arm${p.lastPC?` · threw ${p.lastPC} last time`:''}</span><span class="sub" style="white-space:normal">${p.th==='L'?'LHP':'RHP'} · ${SLOTS[p.slot||'h34'].n} · ${arsStr(p)}</span></span><span class="r">${p.stf}/${p.ctl}/${p.sta}</span></div>`}).join('');
- $('#hBody').innerHTML=`<div class="card"><h3>BATTING ORDER</h3><p class="dim" style="margin-top:0">Tap two players to swap them. CON/POW/SPD.</p>${hl}</div>
- <div class="card"><h3>PITCHING STAFF</h3><p class="dim" style="margin-top:0">Top four are the rotation: Friday, Saturday and Sunday starters for the conference series, and the midweek starter. Everyone else is the bullpen. Arms get back about 15% a day: a reliever who throws 60 pitches needs most of a week, and a tired starter gets skipped for a bullpen day. STUFF/CONTROL/STAMINA.</p>${pl}</div>`;
+ fixDef();
+ const hl=S.hO.slice(0,9).map((id,i)=>{const p=P(id);return`<div class="li${selH===i?' sel':''}" data-h="${i}"><span class="k">${i+1}</span><span class="n">${esc(p.n)}<span class="sub">${posOf(p)}${posOf(p)!==p.pos&&p.pos!=='DH'?` (natural ${p.pos})`:''}</span></span><span class="r">${p.con}/${p.pow}/${p.spd}</span></div>`}).join('');
+ const hs=S.players.filter(p=>p.t==='H');
+ const dl=DPOS.map(k=>{const cur=P(S.def[k]),el=hs.filter(p=>canPlay(p,k)).sort((a,b)=>fitScore(b,k)-fitScore(a,k));return`<div class="li def-row"><span class="k">${k}</span><select data-def="${k}" aria-label="${k}">${el.map(p=>`<option value="${p.id}"${cur&&cur.id===p.id?' selected':''}>${esc(sn(p))} · ${p.pos} · ${k==='DH'?`${p.con}/${p.pow}/${p.spd}`:`DEF ${p.def}`}${DPOS.some(x=>x!==k&&S.def[x]===p.id)?` (now ${DPOS.find(x=>S.def[x]===p.id)})`:S.hO.indexOf(p.id)>=9?' (bench)':''}</option>`).join('')}</select></div>`}).join('');
+ const bench=S.hO.slice(9).map(P).map(p=>`<div class="li"><span class="k">–</span><span class="n">${esc(p.n)}</span><span class="r">${p.pos} ${p.con}/${p.pow}/${p.spd}</span></div>`).join('');
+ const pl=S.pO.map((id,i)=>{const p=P(id);return(i===4?'<div class="div">BULLPEN</div>':'')+`<div class="li${selP===i?' sel':''}" data-p="${i}"><span class="k">${roleOf(p)}</span><span class="n">${esc(p.n)}<span class="sub"><i class="enb"><b style="width:${Math.round(enOf(p))}%;background:${enOf(p)>=70?'var(--grn)':enOf(p)>=40?'var(--acc)':'var(--red)'}"></b></i> ${Math.round(enOf(p))}% arm${p.lastPC?` · threw ${p.lastPC} last time`:''}</span><span class="sub" style="white-space:normal">${p.th==='L'?'LHP':'RHP'} · ${SLOTS[p.slot||'h34'].n} · ${arsStr(p)}</span></span><span class="r">${p.stf}/${p.ctl}/${p.sta}</span></div>`}).join('');
+ $('#hBody').innerHTML=`<div class="card"><h3>DEFENSE</h3><p class="dim" style="margin-top:0">Pick who plays each position. Infielders can only play the infield, outfielders only the outfield, and only catchers can catch. Anyone can DH.</p>${dl}</div>
+ <div class="card"><h3>BATTING ORDER</h3><p class="dim" style="margin-top:0">Tap two hitters to swap their spots in the order. CON/POW/SPD.</p>${hl}<div class="div">BENCH</div>${bench}</div>
+ <div class="card"><h3>PITCHING STAFF</h3><p class="dim" style="margin-top:0">Top four are the rotation: Friday, Saturday and Sunday starters for the conference series, and the midweek starter. Everyone else is the bullpen. The bottom two are your closers (CL) and the one above them is the setup man (SU): tap to swap anyone into those spots. Arms get back about 15% a day: a reliever who throws 60 pitches needs most of a week, and a tired starter gets skipped for a bullpen day. STUFF/CONTROL/STAMINA.</p>${pl}</div>`;
  const swap=(arr,a,b)=>{[arr[a],arr[b]]=[arr[b],arr[a]]};
+ $('#hBody').querySelectorAll('[data-def]').forEach(el=>el.onchange=()=>{setDef(el.dataset.def,+el.value);hLineup()});
  $('#hBody').querySelectorAll('[data-h]').forEach(el=>el.onclick=()=>{const i=+el.dataset.h;if(selH===null)selH=i;else{swap(S.hO,selH,i);selH=null;save()}hLineup()});
  $('#hBody').querySelectorAll('[data-p]').forEach(el=>el.onclick=()=>{const i=+el.dataset.p;if(selP===null)selP=i;else{swap(S.pO,selP,i);selP=null;save()}hLineup()});
 }
@@ -2010,8 +2048,8 @@ function hNews(){
  const n=(S.news||[]).find(x=>x.poll),rp=computeRPI(),me=rp.find(x=>x.i===S.me);
  $('#hBody').innerHTML=`<div class="card"><h3>${n?esc(n.t):'AP TOP 25'}</h3>${n?pollTable(n):'<p>No poll yet.</p>'}
  <p class="dim" style="font-size:17px">${n&&n.me?`${esc(S.school)} is ranked #${n.me}.`:`${esc(S.school)} is unranked.`} First-place votes in parentheses.</p></div>
- <div class="card"><h3>RPI TOP 50</h3><table><thead><tr><th>RK</th><th>TEAM</th><th class="num">REC</th><th class="num">RPI</th></tr></thead><tbody>${rp.slice(0,50).map(x=>`<tr class="${x.i===S.me?'me':''}"><td>${x.rk}</td><td>${esc(TEAMS[x.i].n)} <span class="dim">${esc(CONFS[TEAMS[x.i].conf].n)}</span></td><td class="num">${x.w}-${x.l}</td><td class="num">${x.rpi.toFixed(4).replace(/^0/,'')}</td></tr>`).join('')}${me.rk>50?`<tr class="me"><td>${me.rk}</td><td>${esc(S.school)}</td><td class="num">${me.w}-${me.l}</td><td class="num">${me.rpi.toFixed(4).replace(/^0/,'')}</td></tr>`:''}</tbody></table>
- <p class="dim" style="font-size:17px">RPI weighs your record, your opponents' records and their opponents' records, plus program prestige. Wins over big programs count a lot, and losses to small ones hurt a lot.</p></div>
+ <div class="card"><h3>RPI TOP 100</h3><table><thead><tr><th>RK</th><th>TEAM</th><th class="num">REC</th><th class="num">RPI</th></tr></thead><tbody>${rp.slice(0,100).map(x=>`<tr class="${x.i===S.me?'me':''}"><td>${x.rk}</td><td>${esc(TEAMS[x.i].n)} <span class="dim">${esc(CONFS[TEAMS[x.i].conf].n)}</span></td><td class="num">${x.w}-${x.l}</td><td class="num">${x.rpi.toFixed(4).replace(/^0/,'')}</td></tr>`).join('')}${me.rk>100?`<tr class="me"><td>${me.rk}</td><td>${esc(S.school)}</td><td class="num">${me.w}-${me.l}</td><td class="num">${me.rpi.toFixed(4).replace(/^0/,'')}</td></tr>`:''}</tbody></table>
+ <p class="dim" style="font-size:17px">RPI weighs your record, your opponents' records and their opponents' records, plus some program prestige. Wins over big programs count a lot, and losses to small ones hurt a lot. The AP poll is voted on, so its voters lean harder on big-name programs.</p></div>
  ${S.tour&&S.tour.season!==-1&&S.tour.regs?`<div class="card"><h3>NCAA TOURNAMENT</h3>${fieldHTML()}${S.tour.champ!=null?`<p class="px" style="font-size:10px;color:var(--acc)">Champion: ${esc(TEAMS[S.tour.champ].n)}</p>`:''}</div>`:''}
  <div class="card"><h3>NEWS</h3>${(S.news||[]).slice(0,12).map((x,k)=>`<div class="msg" data-nw="${k}" style="cursor:pointer">${esc(x.t)}${x.me?` · ${esc(S.abbr)} #${x.me}`:''}</div>`).join('')}</div>`;
  $('#hBody').querySelectorAll('[data-nw]').forEach(el=>el.onclick=()=>{const x=S.news[+el.dataset.nw];modal(`<h3>${esc(x.t)}</h3>${x.html||pollTable(x)}<button class="btn" style="width:100%" id="mOk">CLOSE</button>`,()=>{})});
@@ -2167,9 +2205,13 @@ function migrate(){let ch=0;const all=[...S.players,...(S.recruits||[]).map(r=>r
  const t=TEAMS[S.me];if(S.school!==t.n){S.school=t.n;S.abbr=t.a;S.col=[t.c,trimOf(t.c)];ch=1}
  if(!S.tr){resetLeague();makePoll('AP TOP 25');ch=1}
  if(!S.stars){mkStars();ch=1}
+ if(!S.def){fixDef();ch=1}
+ if(!S.roles){setRoles();ch=1}
+ // new velocity scale: every arm on the staff gets re-graded to his program's level, keeping the same pitches
+ if(!S.velo2){for(const p of all)if(p.t==='P'&&p.ars&&p.ars.length){const nf=fbVel(p,S.me),d=nf-p.ars[0].v-(p.ars[0].k==='SI'?-1:0);p.ars.forEach(a=>a.v=Math.min(99,a.v+d))}S.velo2=1;ch=1}
  if(ch)save()}
 titleLoop();
-window.__ob={get G(){return G},ss:()=>startSteal(),get S(){return S},L:{computeRPI,result,resetLeague,pWin},pm:id=>playerModal(id),gp:(a,b)=>groundPick(a,b),gaps:()=>{const pl=G.play||G.lastPlay;if(!pl)return null;const out=[];const T=pl.end||8;let prev=null;for(let t=0;t<=T;t+=.02){const b=ballAt(pl,t);if(prev){const d=Math.hypot(b[0]-prev[0],b[1]-prev[1]);if(d>9){const sg=pl.segs.find(x=>t<=x.b);out.push([+t.toFixed(2),+d.toFixed(1),sg&&sg.k])}}prev=b}for(const sg of pl.segs){if(sg.k==='hold'){const p=lerpK(pl.F[sg.f].path,sg.a+.001),q=ballAt(pl,sg.a-.005);const d=Math.hypot(p[0]-q[0],p[1]-q[1]);if(d>4)out.push(['hold',sg.f,+sg.a.toFixed(2),+d.toFixed(1)])}}return out},sp:(e,a,d)=>startPlay(e,a,d),pk:b=>pickBase(b),dt:u=>doThrow(u),get chk(){const p=G&&G.play;if(!p)return null;return{ev:p.ev,r:p.runners.map(r=>({f:r.f,to:r.to,arr:r.k[r.k.length-1][0],outAt:r.outAt??null})),marks:p.marks.map(m=>[m.x,m.b,+m.t.toFixed(2)]),tc:+p.tc.toFixed(2),end:+p.end.toFixed(2)}},get mode(){return G&&G.mode},get us(){return G&&battingUs()}};
+window.__ob={get G(){return G},vt:{newGame,TEAMS,newCareer,velBase,roleOf,P,bestPen,penSpot,setRoles},ss:()=>startSteal(),get S(){return S},L:{computeRPI,result,resetLeague,pWin},pm:id=>playerModal(id),gp:(a,b)=>groundPick(a,b),gaps:()=>{const pl=G.play||G.lastPlay;if(!pl)return null;const out=[];const T=pl.end||8;let prev=null;for(let t=0;t<=T;t+=.02){const b=ballAt(pl,t);if(prev){const d=Math.hypot(b[0]-prev[0],b[1]-prev[1]);if(d>9){const sg=pl.segs.find(x=>t<=x.b);out.push([+t.toFixed(2),+d.toFixed(1),sg&&sg.k])}}prev=b}for(const r of pl.runners||[]){let pv=null;for(let t=0;t<=T;t+=.02){const v=lerpK(r.k,t);if(pv!=null&&Math.abs(v-pv)>.06)out.push(['runner',r.f,+t.toFixed(2),+(v-pv).toFixed(2)]);pv=v}}for(const sg of pl.segs){if(sg.k==='hold'){const p=lerpK(pl.F[sg.f].path,sg.a+.001),q=ballAt(pl,sg.a-.005);const d=Math.hypot(p[0]-q[0],p[1]-q[1]);if(d>4)out.push(['hold',sg.f,+sg.a.toFixed(2),+d.toFixed(1)])}}return out},sp:(e,a,d)=>startPlay(e,a,d),pk:b=>pickBase(b),dt:u=>doThrow(u),get chk(){const p=G&&G.play;if(!p)return null;return{ev:p.ev,r:p.runners.map(r=>({f:r.f,to:r.to,arr:r.k[r.k.length-1][0],outAt:r.outAt??null})),marks:p.marks.map(m=>[m.x,m.b,+m.t.toFixed(2)]),tc:+p.tc.toFixed(2),end:+p.end.toFixed(2)}},get mode(){return G&&G.mode},get us(){return G&&battingUs()}};
 }
 </script>
 </body></html>

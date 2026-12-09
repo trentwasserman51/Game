@@ -278,7 +278,7 @@ const nm=()=>pick(FIRST)+' '+pick(LASTN);
 function mkH(st,yr,pos,base){const b=base!=null?base+(yr-2)*3:26+st*9+(yr-1)*3,r=()=>clamp(b+rint(-9,9),20,95);return person({id:S.uid++,t:'H',n:'',pos,yr,hand:R()<.35?'L':'R',sk:pick(SKIN),con:r(),pow:r(),spd:r(),def:r(),st:blank('H'),hist:[]},S.me)}
 function mkP(st,yr,pos,base){const b=base!=null?base+(yr-2)*3:26+st*9+(yr-1)*3,r=()=>clamp(b+rint(-9,9),20,95);return person({id:S.uid++,t:'P',n:'',pos,yr,sk:pick(SKIN),stf:r(),ctl:r(),sta:clamp(pos==='SP'?b+rint(4,14):b-rint(5,15),20,95),st:blank('P'),hist:[]},S.me)}
 const P=id=>S.players.find(p=>p.id===id);
-const lineup=()=>S.hO.slice(0,9).map(P);
+const lineup=()=>(G&&G.lu?G.lu:S.hO.slice(0,9)).map(P);
 function syncOrders(){const ids=new Set(S.players.map(p=>p.id));S.hO=S.hO.filter(i=>ids.has(i));S.pO=S.pO.filter(i=>ids.has(i));for(const p of S.players){const o=p.t==='H'?S.hO:S.pO;if(o.includes(p.id))continue;if(o===S.pO&&o.length>=7)o.splice(o.length-3,0,p.id);else o.push(p.id)}fixDef()}
 /* bullpen roles: the bottom two arms on the staff list are the closers, the one above them is the setup man */
 function roleOf(p){const i=S.pO.indexOf(p.id),L=S.pO.length;if(i<0)return'';if(i<4)return['FRI','SAT','SUN','MID'][i];if(L>=7&&i>=L-2)return'CL';if(L>=7&&i===L-3)return'SU';return'RP'}
@@ -292,7 +292,7 @@ function fixDef(){S.def=S.def||{};const hs=S.players.filter(p=>p.t==='H'),used=n
  for(const k of['C','SS','CF','2B','3B','1B','LF','RF','DH'])if(!S.def[k]){const c=hs.filter(p=>!used.has(p.id)&&canPlay(p,k)).sort((a,b)=>fitScore(b,k)-fitScore(a,k))[0]||hs.filter(p=>!used.has(p.id))[0];if(c){S.def[k]=c.id;used.add(c.id)}}
  // batting order keeps its order for the nine starters; everyone else is on the bench
  const st=DPOS.map(k=>S.def[k]).filter(Boolean),order=S.hO.filter(i=>st.includes(i));for(const i of st)if(!order.includes(i))order.push(i);S.hO=[...order,...S.hO.filter(i=>!st.includes(i))]}
-const posOf=p=>{if(!p||p.opp||!S.def)return p&&p.pos;const k=DPOS.find(k=>S.def[k]===p.id);return k||p.pos};
+const posOf=p=>{if(!p||p.opp||!S.def)return p&&p.pos;const D=G&&G.dp?G.dp:S.def;const k=DPOS.find(k=>D[k]===p.id);return k||p.pos};
 function setDef(slot,id){const q=DPOS.find(k=>S.def[k]===id),old=S.def[slot];
  if(q){S.def[q]=old&&canPlay(P(old),q)?old:null}
  else if(old){const a=S.hO.indexOf(old),b=S.hO.indexOf(id);if(a>=0&&b>=0)[S.hO[a],S.hO[b]]=[S.hO[b],S.hO[a]]}
@@ -428,7 +428,7 @@ function classOf(ti,c){return withSeed(hash3(S.lgSeed||7,ti,c+50),()=>{const L=[
   for(let i=0;i<4;i++)mk('H',HPOS[(c*4+i+40)%HPOS.length],false);for(let i=0;i<4;i++)mk('P',i<2?'SP':'RP',false);
   if(R()<.8)mk('H',pick(HPOS),true);if(R()<.8)mk('P',R()<.5?'SP':'RP',true);return L})}
 let TRC={};
-function teamRoster(ti){const key=ti+':'+S.season+':'+S.rat[ti];if(TRC[key])return TRC[key];if(Object.keys(TRC).length>40)TRC={};
+function teamRoster(ti){const key=ti+':'+S.season+':'+S.rat[ti]+':'+(S.tr?S.tr[ti].w+S.tr[ti].l:0)+':'+S.phase;if(TRC[key])return TRC[key];if(Object.keys(TRC).length>900)TRC={};
  let L=[];for(let c=S.season-3;c<=S.season;c++)for(const p0 of classOf(ti,c)){const yr=S.season-c+1;if(p0.jc&&yr<3)continue;const p={...p0,yr,ti};
    for(const k of['con','pow','spd','def','stf','ctl'])if(p[k]!=null)p[k]=clamp(p[k]+(yr-2)*3,20,99);L.push(p)}
  // national stars on this team join the roster in place of the weakest players
@@ -445,8 +445,10 @@ function teamRoster(ti){const key=ti+':'+S.season+':'+S.rat[ti];if(TRC[key])retu
  return TRC[key]={hs,ps}}
 function scaleSt(full,k,g){const o={};for(const x in full)o[x]=Math.round(full[x]*k);o.g=g;if(o.h!=null&&o.ab!=null)o.h=Math.min(o.h,o.ab);return o}
 // everybody's season so far: your players plus the stars
-function pool(scope){const mine=S.players.map(p=>({p,ti:S.me,st:Object.assign(blank(p.t),p.st),mine:1}));
- const st=(S.stars||[]).filter(p=>scope==='nat'||(scope==='conf'&&TEAMS[p.ti].conf===S.conf)).map(p=>({p,ti:p.ti,st:starSt(p)}));return scope==='team'?mine:[...mine,...st]}
+// every player in the conference or the country, from each team's full roster (the national stars are on those rosters)
+function pool(scope){const mine=S.players.map(p=>({p,ti:S.me,st:Object.assign(blank(p.t),p.st),mine:1}));if(scope==='team')return mine;
+ const out=mine.slice();for(const ti of(scope==='conf'?CONFS[S.conf].t:TEAMS.map((_,i)=>i))){if(ti===S.me)continue;const R0=teamRoster(ti);for(const p of R0.hs)out.push({p,ti,st:Object.assign(blank('H'),p.cur)});for(const p of R0.ps)out.push({p,ti,st:Object.assign(blank('P'),p.cur)})}
+ return out}
 const tG=ti=>S.tr?Math.max(1,S.tr[ti].w+S.tr[ti].l):1;
 const avgOf=s=>s.ab?s.h/s.ab:0,obpOf=s=>s.ab+s.bb?(s.h+s.bb)/(s.ab+s.bb):0,slgOf=s=>s.ab?(s.h+s.d+2*s.t+3*s.hr)/s.ab:0,eraOf=s=>s.o?s.r*27/s.o:99,whipOf=s=>s.o?(s.h+s.bb)*3/s.o:99;
 const LEAD=[['AVG','H',x=>avgOf(x.st),x=>x.st.ab>=2*tG(x.ti),v=>fmt3(v),1],['HR','H',x=>x.st.hr,()=>1,v=>v,1],['RBI','H',x=>x.st.rbi,()=>1,v=>v,1],['SB','H',x=>x.st.sb,()=>1,v=>v,1],['OBP','H',x=>obpOf(x.st),x=>x.st.ab>=2*tG(x.ti),v=>fmt3(v),1],['HITS','H',x=>x.st.h,()=>1,v=>v,1],
@@ -676,7 +678,7 @@ function newGame(opp,home,post){
  restArms();
  const sp=starterFor();
  const wkG=S.phase!=='post'&&S.sched&&S.sched[S.week],park=parkFor(home?S.me:opp.ti,S.phase==='post'&&S.tour&&S.tour.stage>=2,!!(wkG&&wkG.g===3));
- G={id:++gid,park,pcs:{},uMe:myUni(home),uOp:oppUni(opp.ti,!home),opp,home,post,inning:1,top:true,sc:{us:0,them:0},hits:{us:0,them:0},outs:0,b:0,s:0,bases:[null,null,null],bi:0,obi:0,sp,pit:sp,pc:0,used:new Set([sp.id]),pl:{},oppL:mkOppL(opp.o),opn:nm(),gs:{},from:S.playFrom,mode:'msg',bunt:false,bat:null,pt:null,play:null,cheer:0,tgt:{x:0,z:ZZ},selK:'FB',lastK:null,live:false,rel:0,swingAt:0};
+ G={id:++gid,park,lu:S.hO.slice(0,9),dp:{...S.def},inG:new Set(S.hO.slice(0,9)),outG:new Set(),pcs:{},uMe:myUni(home),uOp:oppUni(opp.ti,!home),opp,home,post,inning:1,top:true,sc:{us:0,them:0},hits:{us:0,them:0},outs:0,b:0,s:0,bases:[null,null,null],bi:0,obi:0,sp,pit:sp,pc:0,used:new Set([sp.id]),pl:{},oppL:mkOppL(opp.o),opn:nm(),gs:{},from:S.playFrom,mode:'msg',bunt:false,bat:null,pt:null,play:null,cheer:0,tgt:{x:0,z:ZZ},selK:'FB',lastK:null,live:false,rel:0,swingAt:0};
  G.oppP=genArsenal({pos:'SP',stf:clamp(opp.o+rint(-4,8),35,95),th:R()<.35?'L':'R'},opp.ti);
 }
 function creditP(o,r){const x=G.pl[G.pit.id]||(G.pl[G.pit.id]={o:0,r:0});x.o+=o;x.r+=r}
@@ -739,7 +741,7 @@ function simAB(){
  let ang=rint(-42,32);if(ev==='3B')ang=(ang<0?-1:1)*rint(33,40);if(ev==='2B')ang=(ang<0?-1:1)*rint(18,36);
  G.swingAt=performance.now()-90;G.mode='pitch';contact(ev,clamp(ang,-43,43),distFor(ev,ang));
 }
-function nextPA(){G.b=G.s=0;G.simAB=false;if(battingUs()){G.bat=lineup()[G.bi%9];newPitch()}else{G.bat=G.oppL[G.obi%9];aimPitch()}}
+function nextPA(){G.b=G.s=0;G.simAB=false;if(!battingUs())fixGameDef();if(battingUs()){G.bat=lineup()[G.bi%9];newPitch()}else{G.bat=G.oppL[G.obi%9];aimPitch()}}
 const nextPitch=()=>battingUs()?newPitch():aimPitch();
 function canStealFrom(){const[b1,b2,b3]=G.bases;if(b1&&!b2)return 1;if(b2&&!b3&&!b1)return 2;return 0}
 function resetPitch(){Object.assign(G,{lastPlay:null,swung:false,whiff:false,contact:false,swingAt:0,stealPress:0,steal:null,play:null,call:G.call,camMode:'bat',focus:null})}
@@ -1247,7 +1249,7 @@ function endGame(quiet){
  for(const id in G.pl){const p=P(+id),x=G.pl[id];if(p){p.st.o+=x.o;p.st.r+=x.r;p.st.h+=x.h||0;p.st.bb+=x.bb||0;p.st.k+=x.k||0}}
  G.pcs[G.pit.id]=(G.pcs[G.pit.id]||0)+G.pc;
  for(const id of G.used){const p=P(id);if(p){p.st.g++;if(id===G.sp.id)p.st.gs++;const n=G.pcs[id]||0;p.lastPC=n;p.en=Math.max(0,enOf(p)-n*1.25)}}
- for(const p of lineup())p.st.g++;
+ for(const id of(G.inG||new Set(G.lu||[]))){const p=P(id);if(p)p.st.g++}
  const spl=G.pl[G.sp.id]||{o:0,r:0};if(win&&spl.o>=15)G.sp.st.w++;if(!win&&spl.r>=3)G.sp.st.l++;
  S.rot++;
  let earn=win?3+Math.floor(S.fans/30):1;if(G.post&&win)earn+=4;
@@ -2164,10 +2166,38 @@ function openPen(){const list=S.pO.map(P).filter(p=>p&&p.id!==G.pit.id);
 function pauseGame(){if(!G||G.mode==='over'||GPZ!=null)return;GPZ=_rnow();
  modal(`<h3>PAUSED</h3><p class="dim" style="margin-top:0">${G.top?'Top':'Bottom'} ${ord(G.inning)} · ${esc(S.abbr)} ${G.sc.us}, ${esc(G.opp.a)} ${G.sc.them}</p>
  <button class="btn" id="pzRes" style="width:100%">RESUME</button>
+ <button class="btn alt" id="pzSub" style="width:100%;margin-top:8px">SUBSTITUTIONS · PH / PR / DEFENSE</button>
  <div class="row2" style="margin-top:8px"><button class="btn alt" id="pzAB">SIM THIS AT-BAT</button><button class="btn alt" id="pzAuto">${G.autoSim?'STOP AUTO-SIM':'AUTO-SIM EACH BATTER'}</button><button class="btn alt" id="pzRest">SIM REST OF GAME</button></div>`,()=>resume());
  const m=$('#mOk');if(m)m.hidden=true;
- $('#pzRes').onclick=()=>{closeModal();resume()};$('#pzAB').onclick=()=>{closeModal();resume();simAB()};
+ $('#pzRes').onclick=()=>{closeModal();resume()};$('#pzSub').onclick=()=>subsMenu();$('#pzAB').onclick=()=>{closeModal();resume();simAB()};
  $('#pzAuto').onclick=()=>{closeModal();resume();toggleAuto()};$('#pzRest').onclick=()=>{closeModal();simRest()};}
+/* ---------- in-game substitutions: pinch hitter, pinch runner, defensive replacement. A player who comes out can't go back in. ---------- */
+const benchG=()=>S.players.filter(p=>p.t==='H'&&!G.lu.includes(p.id)&&!G.outG.has(p.id));
+function subIn(outId,inP){const i=G.lu.indexOf(outId);if(i<0)return;G.lu[i]=inP.id;for(const k of DPOS)if(G.dp[k]===outId)G.dp[k]=inP.id;G.outG.add(outId);G.inG.add(inP.id)}
+// before we take the field: anybody left at a spot he can't play (a pinch hitter at catcher, say) gets swapped or replaced
+function fixGameDef(){const msgs=[];for(const k of DPOS){if(k==='DH')continue;const p=P(G.dp[k]);if(p&&canPlay(p,k))continue;
+  const sw=DPOS.find(j=>j!==k&&j!=='DH'&&P(G.dp[j])&&canPlay(P(G.dp[j]),k)&&p&&canPlay(p,j));
+  if(sw){[G.dp[k],G.dp[sw]]=[G.dp[sw],G.dp[k]];continue}
+  const b=benchG().filter(x=>canPlay(x,k)).sort((a,c)=>fitScore(c,k)-fitScore(a,k))[0];
+  if(b&&p){subIn(p.id,b);msgs.push(`${sn(b)} in at ${k}`)}}
+ if(msgs.length)G.call={t:'DEFENSIVE CHANGE: '+msgs.join(', '),until:performance.now()+1800,c:'#ffd23f'}}
+function subsMenu(){if(!G)return;const us=battingUs(),bench=benchG(),cur=G.bat&&us?G.bat:null,canPH=us&&cur&&['windup','aim','msg','between'].includes(G.mode)&&!G.play;
+ const runners=us?G.bases.map((r,i)=>r?{r,i}:null).filter(Boolean):[];
+ const bRow=(p,act)=>`<button class="pen-r" data-sub="${act}" data-id="${p.id}"><span class="n">${ovB(p)} ${esc(p.n)} <span class="dim">${p.pos}</span><span class="sub">CON ${p.con} · POW ${p.pow} · SPD ${p.spd} · DEF ${p.def} · ${fmt3(avgOf(p.st))}</span></span></button>`;
+ const field=DPOS.filter(k=>k!=='DH').map(k=>{const p=P(G.dp[k]);return`<div class="li def-row"><span class="k">${k}</span><select data-ds="${k}"><option value="">${p?esc(sn(p))+` · DEF ${p.def}`:'-'}</option>${bench.filter(b=>canPlay(b,k)).map(b=>`<option value="${b.id}">↳ ${esc(sn(b))} · ${b.pos} · DEF ${b.def}</option>`).join('')}</select></div>`}).join('');
+ modal(`<h3>SUBSTITUTIONS</h3><p class="dim" style="margin-top:0">A player you take out is done for the game. ${bench.length} on the bench.</p>
+ ${canPH?`<div class="div">PINCH HIT FOR ${esc(sn(cur).toUpperCase())} (${posOf(cur)})</div>${bench.map(p=>bRow(p,'ph')).join('')||'<p class="dim">Nobody left on the bench.</p>'}`:us?'<p class="dim">You can pinch hit between pitches.</p>':''}
+ ${runners.length?runners.map(({r,i})=>`<div class="div">PINCH RUN FOR ${esc(sn(r).toUpperCase())} ON ${['1ST','2ND','3RD'][i]} (SPD ${r.spd})</div>${bench.slice().sort((a,b)=>b.spd-a.spd).map(p=>bRow(p,'pr'+i)).join('')}`).join(''):''}
+ <div class="div">DEFENSE · pick a bench player to replace anyone in the field</div>${field}
+ <button class="btn alt" style="width:100%;margin-top:10px" id="mOk">DONE</button>`,()=>{});
+ $('#mBody').querySelectorAll('[data-sub]').forEach(b=>b.onclick=()=>{const p=P(+b.dataset.id),a=b.dataset.sub;if(!p)return;
+  if(a==='ph'){const old=G.bat;subIn(old.id,p);G.bat=p;G.call={t:`PINCH HITTER: ${sn(p)}`,until:performance.now()+1500,c:'#ffd23f'}}
+  else{const i=+a.slice(2),old=G.bases[i];if(!old)return;subIn(old.id,p);G.bases[i]=p;G.call={t:`PINCH RUNNER: ${sn(p)}`,until:performance.now()+1500,c:'#ffd23f'}}
+  hud();subsMenu()});
+ $('#mBody').querySelectorAll('[data-ds]').forEach(sel=>sel.onchange=()=>{if(!sel.value)return;const k=sel.dataset.ds,p=P(+sel.value),old=G.dp[k];if(!p)return;
+  if(old&&G.lu.includes(old))subIn(old,p);else{G.dp[k]=p.id}
+  G.call={t:`DEFENSIVE SUB: ${sn(p)} at ${k}`,until:performance.now()+1500,c:'#ffd23f'};hud();subsMenu()});
+ $('#mOk').onclick=()=>{closeModal();if(GPZ!=null)resume()}}
 function resume(){if(GPZ==null)return;GPZoff+=_rnow()-GPZ;GPZ=null}
 function toggleAuto(){if(!G)return;G.autoSim=!G.autoSim;G.autoAt=0;$('#bAuto').classList.toggle('on',G.autoSim);$('#bAuto').textContent=G.autoSim?'AUTO ON':'AUTO'}
 $('#bPause').onclick=e=>{e.stopPropagation();pauseGame()};$('#bSimAB').onclick=e=>{e.stopPropagation();simAB()};$('#bAuto').onclick=e=>{e.stopPropagation();toggleAuto()};
@@ -2300,9 +2330,14 @@ function hNews(){
  $('#hBody').querySelectorAll('[data-nw]').forEach(el=>el.onclick=()=>{const x=S.news[+el.dataset.nw];modal(`<h3>${esc(x.t)}</h3>${x.html||pollTable(x)}<button class="btn" style="width:100%" id="mOk">CLOSE</button>`,()=>{})});
 }
 let statSc='team';
+function moreLeaders(lab){const L=leaders(statSc,50).find(x=>x.lab===lab);if(!L)return;
+ const scope=statSc==='team'?esc(S.school):statSc==='conf'?esc(CONFS[S.conf].n):'National';
+ modal(`<h3>${lab} · TOP 50</h3><p class="dim" style="margin-top:0">${scope} · ${YEAR(S.season)}</p><table><tbody>${L.rows.map((r,k)=>`<tr class="${r.x.mine?'me':''}" data-lp="${k}" style="cursor:pointer"><td>${k+1}</td><td>${esc(r.x.p.n)} <span class="dim">${esc(TEAMS[r.x.ti].a)} · ${r.x.p.pos} · ${YR[r.x.p.yr]}</span></td><td class="num"><b>${r.v}</b></td></tr>`).join('')}</tbody></table>
+ <button class="btn alt" style="width:100%;margin-top:10px" id="mOk">CLOSE</button>`,()=>{});
+ $('#mBody').querySelectorAll('[data-lp]').forEach(tr=>tr.onclick=e=>{e.stopPropagation();const x=L.rows[+tr.dataset.lp].x;if(x.mine)playerModal(x.p.id);else otherPlayer(x.p,x.ti,'roster')})}
 function hStats(){
  const L=leaders(statSc),nm=x=>`${x.mine?`<a data-pid="${x.p.id}" style="color:var(--acc);cursor:pointer">${esc(x.p.n)}</a>`:esc(x.p.n)} <span class="dim">${esc(TEAMS[x.ti].a)}</span>`;
- const card=b=>`<div class="ldr"><h4>${b.lab}</h4>${b.rows.length?b.rows.map((r,k)=>`<div class="lr"><span class="k">${k+1}</span><span class="n">${nm(r.x)}</span><b>${r.v}</b></div>`).join(''):'<div class="dim">No qualifiers yet</div>'}</div>`;
+ const card=b=>`<div class="ldr"><h4>${b.lab}</h4>${b.rows.length?b.rows.map((r,k)=>`<div class="lr"><span class="k">${k+1}</span><span class="n">${nm(r.x)}</span><b>${r.v}</b></div>`).join(''):'<div class="dim">No qualifiers yet</div>'}${b.rows.length?`<button class="btn alt sm" data-more="${b.lab}" style="width:100%;margin-top:6px">SEE TOP 50</button>`:''}</div>`;
  const mine=pool('team'),hs=mine.filter(x=>x.p.t==='H').sort((a,b)=>b.st.ab-a.st.ab),ps=mine.filter(x=>x.p.t==='P').sort((a,b)=>b.st.o-a.st.o);
  const th=c=>`<thead><tr>${c.map(h=>`<th>${h}</th>`).join('')}</tr></thead>`;
  $('#hBody').innerHTML=`<div class="card"><h3>STAT LEADERS · ${YEAR(S.season)}</h3>
@@ -2312,6 +2347,7 @@ function hStats(){
  ${statSc==='team'?`<div class="card"><h3>TEAM BATTING</h3><div class="stt"><table>${th(['PLAYER','POS','G','AB','H','2B','3B','HR','RBI','BB','K','SB','AVG','OBP','SLG'])}<tbody>${hs.map(x=>`<tr><td><a data-pid="${x.p.id}" style="cursor:pointer">${esc(sn(x.p))}</a></td><td>${x.p.pos}</td>${hitRow(x.st).map(v=>`<td>${v}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>
  <div class="card"><h3>TEAM PITCHING</h3><div class="stt"><table>${th(['PLAYER','POS','G','GS','W','L','IP','H','R','BB','K','ERA','WHIP'])}<tbody>${ps.map(x=>`<tr><td><a data-pid="${x.p.id}" style="cursor:pointer">${esc(sn(x.p))}</a></td><td>${x.p.pos}</td>${pitRow(x.st).map(v=>`<td>${v}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>`:''}`;
  $('#hBody').querySelectorAll('[data-sc]').forEach(b=>b.onclick=()=>{statSc=b.dataset.sc;hStats()});
+ $('#hBody').querySelectorAll('[data-more]').forEach(b=>b.onclick=()=>moreLeaders(b.dataset.more));
  $('#hBody').querySelectorAll('[data-pid]').forEach(a=>a.onclick=()=>playerModal(+a.dataset.pid));
 }
 let uniK='home';

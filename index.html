@@ -605,6 +605,8 @@ function distFor(ev,ang){
 }
 
 /* ---------- game state ---------- */
+// umpire: inside the inner box is a strike, outside the outer box a ball, and in between the two lines it's a coin flip
+const csOf=pt=>{if(pt.cs==null){const band=!pt.inZ&&Math.abs(pt.tx)<=ZW*1.22&&Math.abs(pt.tz-ZZ)<=ZH*1.16;pt.cs=pt.inZ||(band&&R()<.5)}return pt.cs};
 const ZW=.83,ZZ=2.55,ZH=.95,RX=-2.0,RY=54.5,RZ=5.9;
 const TYP={FB:{dm:0,ax:-7.2,az:-17.8,bx:0,bz:0,n:'FOUR SEAM FB',dot:'#e0314d',ic:'•'},SI:{dm:-3,ax:-13.5,az:-25,bx:.75,bz:.6,n:'SINKER',dot:'#e0314d',ic:'↙'},SL:{dm:-8,ax:8,az:-30.6,bx:-1.3,bz:.3,n:'SLIDER',dot:'#ffc93a',ic:'→'},CH:{dm:-9,ax:-10,az:-27,bx:.4,bz:1,n:'CHANGEUP',dot:'#4be08b',ic:'↓'},CB:{dm:-13,ax:5.8,az:-41.5,bx:-.6,bz:1.8,n:'CURVEBALL',dot:'#ffc93a',ic:'↘'},SP:{dm:-8,ax:-6.5,az:-38,bx:.3,bz:1.6,n:'SPLITTER',dot:'#4be08b',ic:'⇓'},CT:{dm:-4,ax:3.2,az:-21,bx:-.4,bz:.2,n:'CUTTER',dot:'#ff8a3d',ic:'↗'}};
 const SHORT={FB:'FB',SI:'SI',SL:'SL',CH:'CH',CB:'CB',SP:'SPL',CT:'CUT'};
@@ -751,7 +753,7 @@ function newPitch(){
  else if(R()<.5){pt.tx=(R()<.5?-1:1)*ZW*(1.25+R()*.9);pt.tz=ZZ+(R()*2-1)*ZH*1.2}
  else{pt.tx=(R()*2-1)*ZW*1.2;pt.tz=ZZ+(R()<.6?-1:1)*ZH*(1.25+R()*.8)}
  pt.inZ=Math.abs(pt.tx)<=ZW&&Math.abs(pt.tz-ZZ)<=ZH;pt.ox=(R()-.5)*.5;pt.oz=(R()-.5)*.5;phys(pt);
- const wind=.9+R()*1.1,mid=G.b+G.s>0,gap=mid?Math.max(.4,4.3-wind):1.2;// about 5 s from one pitch to the next, like a real pitcher between pitches
+ const wind=(G.bases.some(Boolean)?.68:1)*(.9+R()*1.1),mid=G.b+G.s>0,gap=mid?Math.max(.4,4.3-wind):1.2;// about 5 s from one pitch to the next, like a real pitcher between pitches
  resetPitch();Object.assign(G,{pt,mode:'windup',t0:performance.now()+gap*1000,wind});hud();
 }
 function swing(){
@@ -822,7 +824,7 @@ function foul(bunt){
 function endPitch(){
  G.mode='between';const pt=G.pt;if(!G.swung||G.whiff)beep(180,.04,'triangle',.08);
  if(!G.swung&&(hand(G.bat)==='L'?pt.tx>1.5:pt.tx<-1.5)&&pt.tz>.8&&pt.tz<5.5){G.call=null;return doBB('HIT BY PITCH')}
- const strike=G.whiff||(!G.swung&&pt.inZ);
+ const strike=G.whiff||(!G.swung&&csOf(pt));
  if(strike)G.s++;else G.b++;
  G.call={t:strike?(G.s<3?'STRIKE '+G.s:'STRIKE 3'):'BALL '+G.b,until:performance.now()+900,big:1};
  if(G.steal&&G.b<4&&G.bases[G.steal.from-1])return startSteal();
@@ -1013,6 +1015,9 @@ function startPlay(ev,ang,dist,force){
  const adv=advance(ev,G.bases,G.bat,G.outs,!!G.steal),pl=newPl(ev,adv);
  if(bunt){pl.F['1B'].path=[[0,BUNTFP('1B')]];pl.F['3B'].path=[[0,BUNTFP('3B')]]}
  const out=ev==='GO'||ev==='FO'||ev==='SAC',ground=force.ground!=null?!!force.ground:(ev==='GO'||bunt||(ev==='1B'&&R()<.55));
+ // a ground ball base hit finds a hole: if its line runs right at an infielder who'd field it routinely, it goes through the nearest gap instead
+ const reach=A=>{const dv=[Math.sin(A*Math.PI/180),Math.cos(A*Math.PI/180)];for(const k of IFK)for(let d=40;d<=150;d+=3){const q=[dv[0]*d,dv[1]*d];if(runT(d2(FP(k),q),k)<=(d/88)*GS+.05-.05*GS)return true}return false};
+ if(ground&&!bunt&&ev!=='GO'&&reach(ang)){for(const dA of[3,-3,6,-6,9,-9,12,-12,15,-15,18,-18,22,-22,26,-26,32,-32]){const a=clamp(ang+dA,-44,44);if(!reach(a)){ang=a;break}}}
  const S0=[.4,1.6,G.pt?G.pt.tz:3];let L=polar(ang,dist);
  const nearest=list=>list.reduce((a,k)=>d2(FP(k),L)<d2(FP(a),L)?k:a,list[0]);
  let fk=gp?gp.fk:fp?fp.fk:nearest(['LF','CF','RF']);
@@ -1551,15 +1556,19 @@ const CHIBI_VARIANTS=[
 const CSEQ=DELIVERIES[2].seq,CREL=CSEQ.findIndex(x=>x[0]==='c_rel'),PRE_REL=CSEQ.slice(0,CREL).reduce((a,x)=>a+x[1],0),LIFT_T=.45+.3+.22+.3;
 const KFS={};for(const[k,sl]of Object.entries(SLOTS))KFS[k]={...KF,c_cock:lerpObj(KF.c_cock,KF.d_cock,sl.w*.8),c_rel:lerpObj(KF.c_rel,KF.d_rel,sl.w)};
 const moundP=()=>G?(battingUs()?G.oppP:G.pit):null;
-const kAt=t=>seqKF(CSEQ,KFS[(moundP()||{}).slot||'h34']||KF,t).K;
+// with runners on he works from the stretch: side-on set with the hands at the belt, short knee lift, same arm action
+const SSEQ=[['bset',.7],['bknee',.24],['sep',.12],['c_cock',.12],['c_rel',.06],['fol',.3],['fol',.3],['field',.5]],SREL=1.18,SLIFT=.86;
+const kAt=(t,st)=>seqKF(st?SSEQ:CSEQ,KFS[(moundP()||{}).slot||'h34']||KF,t).K;
 const CHIBI_V=CHIBI_VARIANTS[2].v;
 function pitcherK(now){
  if(!G)return kAt(now/1000);
- if(G.mode==='windup')return kAt(clamp((now-G.t0)/1000/G.wind,0,1)*PRE_REL*.999);
- if(G.mode==='power'||G.mode==='acc')return kAt(clamp(.45+(now-(G.pw0||now))/1000*.9,.45,LIFT_T));
- if(G.mode==='windup2')return kAt(LIFT_T+clamp((now-G.t0)/430,0,1)*(PRE_REL-LIFT_T)*.999);
- if(G.rel&&G.pt&&['pitch','between','play','msg'].includes(G.mode)){const k=(now-G.rel)/1000;return k<1.16?kAt(PRE_REL+k):KF.field}
- return KF.set;
+ if(['aim','windup','power','acc','windup2'].includes(G.mode))G.str=G.bases.some(Boolean);
+ const st=!!G.str,PR=st?SREL:PRE_REL,LT=st?SLIFT:LIFT_T,t0=st?.4:.45;
+ if(G.mode==='windup')return kAt(clamp((now-G.t0)/1000/G.wind,0,1)*PR*.999,st);
+ if(G.mode==='power'||G.mode==='acc')return kAt(clamp(t0+(now-(G.pw0||now))/1000*.9,t0,LT),st);
+ if(G.mode==='windup2')return kAt(LT+clamp((now-G.t0)/430,0,1)*(PR-LT)*.999,st);
+ if(G.rel&&G.pt&&['pitch','between','play','msg'].includes(G.mode)){const k=(now-G.rel)/1000;return k<1.16?kAt(PR+k,st):KF.field}
+ return st?KF.bset:KF.set;
 }
 
 /* ---- realistic shaded rig for batter + pitcher ---- */
@@ -2093,7 +2102,7 @@ function loop(){
  if(G.mode==='acc'&&G.pos+(now-G.acc0)/1000*NEEDLE>1.03)tapAcc();
  if(G.mode==='pitch'&&!G.contact){
   const s=(now-G.rel)/1000/G.pt.T;
-  if(s>=1&&!G.pt.marked){G.pt.marked=1;G.mark={x:G.pt.tx,z:G.pt.tz,s:G.pt.inZ,until:now+1100}}
+  if(s>=1&&!G.pt.marked){G.pt.marked=1;G.mark={x:G.pt.tx,z:G.pt.tz,s:csOf(G.pt),until:now+1100}}
   if(!battingUs()){
    if(G.pt.ai!=='take'&&!G.swingAt&&s>=.88)G.swingAt=now;
    if(s>=1&&(G.pt.ai==='play'||G.pt.ai==='foul')){G.contact=true;G.pt.ai==='foul'?foul(false):aiInPlay()}
@@ -2487,7 +2496,7 @@ function migrate(){let ch=0;const all=[...S.players,...(S.recruits||[]).map(r=>r
  if(!S.velo2){for(const p of all)if(p.t==='P'&&p.ars&&p.ars.length){const nf=fbVel(p,S.me),d=nf-p.ars[0].v-(p.ars[0].k==='SI'?-1:0);p.ars.forEach(a=>a.v=Math.min(99,a.v+d))}S.velo2=1;ch=1}
  if(ch)save()}
 titleLoop();
-window.__ob={get G(){return G},vt:{parkBG,parkFor,sceneOf,OV,ovr,newGame,TEAMS,newCareer,velBase,roleOf,P,bestPen,penSpot,setRoles},ss:()=>startSteal(),get S(){return S},L:{computeRPI,result,resetLeague,pWin},pm:id=>playerModal(id),gp:(a,b)=>groundPick(a,b),gaps:()=>{const pl=G.play||G.lastPlay;if(!pl)return null;const out=[];const T=pl.end||8;let prev=null;for(let t=0;t<=T;t+=.02){const b=ballAt(pl,t);if(prev){const d=Math.hypot(b[0]-prev[0],b[1]-prev[1]);if(d>9){const sg=pl.segs.find(x=>t<=x.b);out.push([+t.toFixed(2),+d.toFixed(1),sg&&sg.k])}}prev=b}for(const r of pl.runners||[]){let pv=null;for(let t=0;t<=T;t+=.02){const v=lerpK(r.k,t);if(pv!=null&&Math.abs(v-pv)>.06)out.push(['runner',r.f,+t.toFixed(2),+(v-pv).toFixed(2)]);pv=v}}for(const sg of pl.segs){if(sg.k==='hold'){const p=lerpK(pl.F[sg.f].path,sg.a+.001),q=ballAt(pl,sg.a-.005);const d=Math.hypot(p[0]-q[0],p[1]-q[1]);if(d>4)out.push(['hold',sg.f,+sg.a.toFixed(2),+d.toFixed(1)])}}return out},sp:(e,a,d)=>startPlay(e,a,d),pk:b=>pickBase(b),dt:u=>doThrow(u),get chk(){const p=G&&G.play;if(!p)return null;return{ev:p.ev,r:p.runners.map(r=>({f:r.f,to:r.to,arr:r.k[r.k.length-1][0],outAt:r.outAt??null})),marks:p.marks.map(m=>[m.x,m.b,+m.t.toFixed(2)]),tc:+p.tc.toFixed(2),end:+p.end.toFixed(2)}},get mode(){return G&&G.mode},get us(){return G&&battingUs()}};
+window.__ob={get G(){return G},vt:{parkBG,parkFor,sceneOf,OV,ovr,newGame,TEAMS,newCareer,velBase,roleOf,P,bestPen,penSpot,setRoles},ss:()=>startSteal(),get S(){return S},L:{computeRPI,result,resetLeague,pWin},pm:id=>playerModal(id),gp:(a,b)=>groundPick(a,b),rch:a=>{const dv=[Math.sin(a*Math.PI/180),Math.cos(a*Math.PI/180)];for(const k of IFK)for(let d=40;d<=150;d+=3){const q=[dv[0]*d,dv[1]*d];if(runT(d2(FP(k),q),k)<=(d/88)*GS+.05-.05*GS)return true}return false},gaps:()=>{const pl=G.play||G.lastPlay;if(!pl)return null;const out=[];const T=pl.end||8;let prev=null;for(let t=0;t<=T;t+=.02){const b=ballAt(pl,t);if(prev){const d=Math.hypot(b[0]-prev[0],b[1]-prev[1]);if(d>9){const sg=pl.segs.find(x=>t<=x.b);out.push([+t.toFixed(2),+d.toFixed(1),sg&&sg.k])}}prev=b}for(const r of pl.runners||[]){let pv=null;for(let t=0;t<=T;t+=.02){const v=lerpK(r.k,t);if(pv!=null&&Math.abs(v-pv)>.06)out.push(['runner',r.f,+t.toFixed(2),+(v-pv).toFixed(2)]);pv=v}}for(const sg of pl.segs){if(sg.k==='hold'){const p=lerpK(pl.F[sg.f].path,sg.a+.001),q=ballAt(pl,sg.a-.005);const d=Math.hypot(p[0]-q[0],p[1]-q[1]);if(d>4)out.push(['hold',sg.f,+sg.a.toFixed(2),+d.toFixed(1)])}}return out},sp:(e,a,d)=>startPlay(e,a,d),pk:b=>pickBase(b),dt:u=>doThrow(u),get chk(){const p=G&&G.play;if(!p)return null;return{ev:p.ev,r:p.runners.map(r=>({f:r.f,to:r.to,arr:r.k[r.k.length-1][0],outAt:r.outAt??null})),marks:p.marks.map(m=>[m.x,m.b,+m.t.toFixed(2)]),tc:+p.tc.toFixed(2),end:+p.end.toFixed(2)}},get mode(){return G&&G.mode},get us(){return G&&battingUs()}};
 }
 </script>
 </body></html>

@@ -45,7 +45,7 @@ select{width:100%;font:22px 'VT323',monospace;padding:8px 10px;background:#0b0f2
  <div class="logo"><h1>OMAHA<br>BOUND</h1><div class="tag">College baseball · bat, pitch, build a dynasty</div></div>
  <div class="tv"><canvas id="tcv" width="480" height="270"></canvas></div>
  <div class="card" id="careers" hidden></div>
- <button class="btn" id="bNew" style="width:100%">NEW CAREER</button><button class="btn alt" id="bCont" hidden>CONTINUE</button>
+ <button class="btn" id="bNew" style="width:100%">NEW CAREER</button><button class="btn alt" id="bOnline" style="width:100%;margin-top:8px">ONLINE · SIGN IN &amp; LEAGUES</button><button class="btn alt" id="bCont" hidden>CONTINUE</button>
  <div class="card" id="noSave" hidden style="border-color:var(--red)"><h3 style="color:var(--red)">THIS BROWSER ISN'T SAVING</h3><p>Your season will be lost when you close it. This happens in Private Browsing and in links opened inside apps like Messages, Instagram or Snapchat. Open the game in regular Safari or Chrome, or back up your save with the button below.</p></div>
  <button class="btn alt" id="bLoadSave" style="width:100%;margin-top:10px">LOAD A SAVE FROM ANOTHER DEVICE</button>
  <div class="card" id="newForm" hidden>
@@ -490,7 +490,7 @@ function cIndex(){try{const x=JSON.parse(localStorage.getItem(IKEY)||'null');if(
 function cIndexSet(x){try{localStorage.setItem(IKEY,JSON.stringify(x))}catch(e){}}
 const cMeta=o=>({id:o.cid,school:o.school,abbr:o.abbr,col:o.col,season:o.season,w:o.w,l:o.l,phase:o.phase,titles:o.titles||0,at:Date.now()});
 function save(){if(!S)return;if(!S.cid)S.cid=Date.now().toString(36)+Math.floor(R()*1e6).toString(36);
- try{localStorage.setItem(CKEY(S.cid),JSON.stringify(S));const x=cIndex(),m=cMeta(S),i=x.list.findIndex(c=>c.id===S.cid);if(i>=0)x.list[i]=m;else x.list.push(m);x.act=S.cid;cIndexSet(x);saveOK=true}
+ cloudSoon();try{localStorage.setItem(CKEY(S.cid),JSON.stringify(S));const x=cIndex(),m=cMeta(S),i=x.list.findIndex(c=>c.id===S.cid);if(i>=0)x.list[i]=m;else x.list.push(m);x.act=S.cid;cIndexSet(x);saveOK=true}
  catch(e){if(saveOK){saveOK=false;const n=$('#noSave');if(n)n.hidden=false}}}
 function loadCareer(id){try{const t=localStorage.getItem(CKEY(id));const o=t?JSON.parse(t):null;return o&&o.v===2?o:null}catch(e){return null}}
 function deleteCareer(id){try{localStorage.removeItem(CKEY(id))}catch(e){}const x=cIndex();x.list=x.list.filter(c=>c.id!==id);if(x.act===id)x.act=null;cIndexSet(x)}
@@ -2505,6 +2505,100 @@ $('#fConf').onchange=renderTeams;
 $('#bNew').onclick=()=>{$('#newForm').hidden=false;renderTeams()};
 $('#bStart').onclick=()=>{if(pickT==null)return;S=null;newCareer(pickT);tab='home';showHub()};
 $('#bSwitch').onclick=toTitle;
+/* ================= ONLINE: accounts, cloud saves, leagues (Supabase) ================= */
+// Filled in once the Supabase project exists: Project URL and the anon / publishable key (both are public by design)
+const SB_URL='https://qqstmemfqiiclpdqlvdw.supabase.co',SB_KEY='sb_publishable_5PQC6KrMUc9QrILY6xDXeA_0hSembLF';
+const SKEY='omaha-bound-session',ON={sess:null,me:null};
+const onCfg=()=>!!(SB_URL&&SB_KEY);
+try{ON.sess=JSON.parse(localStorage.getItem(SKEY)||'null')}catch(e){}
+const setSess=x=>{ON.sess=x?{access_token:x.access_token,refresh_token:x.refresh_token,exp:Date.now()+((x.expires_in||3600)-60)*1000,user:{id:x.user.id,email:x.user.email}}:null;try{x?localStorage.setItem(SKEY,JSON.stringify(ON.sess)):localStorage.removeItem(SKEY)}catch(e){}};
+async function sbRaw(path,{method='GET',body,headers={},auth=true}={}){
+ const h={apikey:SB_KEY,'Content-Type':'application/json',...headers};
+ if(auth&&ON.sess){if(Date.now()>ON.sess.exp)await sbRefresh();h.Authorization='Bearer '+ON.sess.access_token}else if(SB_KEY.startsWith('eyJ'))h.Authorization='Bearer '+SB_KEY;
+ let r;try{r=await fetch(SB_URL+path,{method,headers:h,body:body!=null?JSON.stringify(body):undefined})}catch(e){throw new Error('No connection to the online server')}
+ const t=await r.text();let j=null;try{j=t?JSON.parse(t):null}catch(e){}
+ if(!r.ok){if(r.status===401&&auth&&ON.sess&&!sbRaw.retry){sbRaw.retry=1;try{await sbRefresh();return await sbRaw(path,{method,body,headers,auth})}finally{sbRaw.retry=0}}
+  throw new Error((j&&(j.msg||j.message||j.error_description||j.error))||('Server error '+r.status))}
+ return j}
+async function sbRefresh(){if(!ON.sess)return;try{const j=await sbRaw('/auth/v1/token?grant_type=refresh_token',{method:'POST',body:{refresh_token:ON.sess.refresh_token},auth:false});setSess(j)}catch(e){setSess(null);throw new Error('Signed out. Please sign in again.')}}
+async function onSignUp(email,pw,coach){const j=await sbRaw('/auth/v1/signup',{method:'POST',body:{email,password:pw,data:{coach}},auth:false});
+ if(!j||!j.access_token)throw new Error('Account made. Check your email to confirm it, then sign in. (Turning off "Confirm email" in Supabase skips this.)');
+ setSess(j);await sbRaw('/rest/v1/profiles',{method:'POST',body:{id:j.user.id,coach},headers:{Prefer:'resolution=merge-duplicates,return=minimal'}});ON.me={coach}}
+async function onSignIn(email,pw){const j=await sbRaw('/auth/v1/token?grant_type=password',{method:'POST',body:{email,password:pw},auth:false});setSess(j);await onLoadMe()}
+async function onLoadMe(){const r=await sbRaw(`/rest/v1/profiles?select=coach&id=eq.${ON.sess.user.id}`);ON.me=r&&r[0]?r[0]:{coach:'Coach'};
+ if(!r||!r[0])await sbRaw('/rest/v1/profiles',{method:'POST',body:{id:ON.sess.user.id,coach:'Coach'},headers:{Prefer:'resolution=merge-duplicates,return=minimal'}})}
+function onSignOut(){const t=ON.sess;setSess(null);ON.me=null;if(t)fetch(SB_URL+'/auth/v1/logout',{method:'POST',headers:{apikey:SB_KEY,Authorization:'Bearer '+t.access_token}}).catch(()=>{})}
+// ---- cloud saves: every career is copied to your account, so you can pick it up on any device ----
+async function packObj(o){const js=new TextEncoder().encode(JSON.stringify(o));if(window.CompressionStream){const z=new Uint8Array(await new Response(new Blob([js]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());return'OB1:'+b64(z)}return'OB0:'+b64(js)}
+let cloudT=null,cloudBusy=false,cloudMsg='';
+function cloudSoon(){if(!onCfg()||!ON.sess||!S)return;clearTimeout(cloudT);const id=S.cid;cloudT=setTimeout(()=>cloudPush(id).catch(()=>{}),4000)}
+async function cloudPush(id){const o=loadCareer(id);if(!o||!ON.sess)return;const x=cIndex().list.find(c=>c.id===id)||cMeta(o);
+ await sbRaw('/rest/v1/careers',{method:'POST',body:{id,meta:x,data:await packObj(o),updated_at:new Date(x.at||Date.now()).toISOString()},headers:{Prefer:'resolution=merge-duplicates,return=minimal'}})}
+async function cloudSync(){if(cloudBusy)return cloudMsg;cloudBusy=true;try{
+  const remote=await sbRaw('/rest/v1/careers?select=id,meta,updated_at')||[],x=cIndex();let up=0,down=0;
+  for(const r of remote){const loc=x.list.find(c=>c.id===r.id),rt=new Date(r.updated_at).getTime();
+   if(!loc||(loc.at||0)<rt-1000){const d=await sbRaw(`/rest/v1/careers?select=data&id=eq.${encodeURIComponent(r.id)}`);if(d&&d[0]){const o=await unpackSave(d[0].data);if(o&&o.v===2){o.cid=r.id;localStorage.setItem(CKEY(r.id),JSON.stringify(o));const xi=cIndex(),m={...cMeta(o),at:rt},i=xi.list.findIndex(c=>c.id===r.id);if(i>=0)xi.list[i]=m;else xi.list.push(m);cIndexSet(xi);down++}}}}
+  for(const c of cIndex().list){const r=remote.find(z=>z.id===c.id);if(!r||new Date(r.updated_at).getTime()<(c.at||0)-1000){await cloudPush(c.id);up++}}
+  cloudMsg=`Synced: ${down} downloaded, ${up} uploaded.`;renderCareers();return cloudMsg}finally{cloudBusy=false}}
+// ---- leagues ----
+const rpc=(fn,args)=>sbRaw('/rest/v1/rpc/'+fn,{method:'POST',body:args});
+async function myLeagues(){const m=await sbRaw(`/rest/v1/league_members?select=league_id,ti,coach&user_id=eq.${ON.sess.user.id}`)||[];if(!m.length)return[];
+ const ls=await sbRaw(`/rest/v1/leagues?select=*&id=in.(${m.map(x=>x.league_id).join(',')})`)||[];return ls.map(l=>({...l,myTi:m.find(x=>x.league_id===l.id).ti}))}
+async function leagueMembers(id){return await sbRaw(`/rest/v1/league_members?select=user_id,coach,ti&league_id=eq.${id}&order=joined_at`)||[]}
+function teamPicker(taken,cb){const tk=new Set(taken.map(x=>x.ti));let ci=0;
+ const draw=()=>{const opts=CONFS[ci].t.map(i=>`<button class="li" data-pt="${i}" ${tk.has(i)?'disabled style="opacity:.4"':''}><span class="k">${abBox(TEAMS[i].a,TEAMS[i].c)}</span><span class="n">${esc(TEAMS[i].n)}${tk.has(i)?`<span class="sub">taken by ${esc(taken.find(x=>x.ti===i).coach)}</span>`:''}</span></button>`).join('');
+  $('#ptList').innerHTML=opts;$('#ptList').querySelectorAll('[data-pt]').forEach(b=>b.onclick=()=>cb(+b.dataset.pt))};
+ return{html:`<label for="ptConf">Conference</label><select id="ptConf">${CONFS.map((c,i)=>`<option value="${i}">${esc(c.n)}</option>`).join('')}</select><div id="ptList" style="max-height:44vh;overflow:auto;margin-top:8px"></div>`,
+  wire:()=>{$('#ptConf').onchange=e=>{ci=+e.target.value;draw()};draw()}}}
+function onErr(e){const el=$('#onMsg');if(el){el.textContent=e.message||String(e);el.style.color='#ff6b5a'}}
+function onBusy(t){const el=$('#onMsg');if(el){el.textContent=t;el.style.color='#a3acd8'}}
+async function onlineHome(){
+ if(!onCfg())return modal(`<h3>ONLINE</h3><p>Online play isn't switched on yet. Once your Supabase project is set up, its two keys go into the game and this screen turns on.</p><button class="btn" id="mOk">OK</button>`,()=>{});
+ if(!ON.sess)return onlineAuth();
+ modal(`<h3>ONLINE</h3><p class="dim" id="onMsg" style="margin-top:0">Loading…</p>`,()=>{});$('#mOk')&&($('#mOk').hidden=true);
+ try{if(!ON.me)await onLoadMe();const ls=await myLeagues();
+  modal(`<h3>ONLINE</h3><p style="margin-top:0">Coach <b>${esc(ON.me.coach)}</b> <span class="dim">· ${esc(ON.sess.user.email)}</span></p>
+  <div class="card"><h3>CLOUD SAVES</h3><p class="dim" style="margin-top:0">Your careers are copied to your account automatically, so you can play them on any device you sign in on.</p><button class="btn alt" id="onSync" style="width:100%">SYNC CAREERS NOW</button></div>
+  <div class="card"><h3>YOUR LEAGUES</h3>${ls.length?ls.map(l=>`<button class="li" data-lg="${l.id}"><span class="k">${abBox(TEAMS[l.myTi].a,TEAMS[l.myTi].c)}</span><span class="n">${esc(l.name)}<span class="sub">Code ${l.code} · ${l.status==='lobby'?'waiting to start':`Season ${l.season} · week ${l.week+1}`}</span></span></button>`).join(''):'<p class="dim">No leagues yet.</p>'}
+  <div class="row2" style="margin-top:8px"><button class="btn" id="onCreate">CREATE LEAGUE</button><button class="btn alt" id="onJoin">JOIN WITH CODE</button></div></div>
+  <p id="onMsg" class="dim"></p><div class="row2"><button class="danger" id="onOut">SIGN OUT</button><button class="btn alt" id="mOk">CLOSE</button></div>`,()=>{});
+  $('#onSync').onclick=async()=>{onBusy('Syncing…');try{onBusy(await cloudSync())}catch(e){onErr(e)}};
+  $('#onOut').onclick=()=>{onSignOut();closeModal()};
+  $('#onCreate').onclick=()=>createLeagueUI();$('#onJoin').onclick=()=>joinLeagueUI();
+  $('#mBody').querySelectorAll('[data-lg]').forEach(b=>b.onclick=()=>leagueLobby(b.dataset.lg));
+ }catch(e){onErr(e)}}
+function onlineAuth(mode='in'){
+ modal(`<h3>${mode==='in'?'SIGN IN':'CREATE ACCOUNT'}</h3>
+ ${mode==='up'?'<label for="onCoach">Coach name</label><input id="onCoach" maxlength="30" placeholder="Coach Smith">':''}
+ <label for="onEmail">Email</label><input id="onEmail" type="email" autocomplete="email">
+ <label for="onPw">Password${mode==='up'?' (6+ characters)':''}</label><input id="onPw" type="password" autocomplete="${mode==='in'?'current-password':'new-password'}">
+ <p id="onMsg" class="dim"></p><button class="btn" id="onGo" style="width:100%">${mode==='in'?'SIGN IN':'CREATE ACCOUNT'}</button>
+ <button class="btn alt" id="onSw" style="width:100%;margin-top:8px">${mode==='in'?'NEW HERE? CREATE AN ACCOUNT':'HAVE AN ACCOUNT? SIGN IN'}</button><button class="btn alt" id="mOk" style="width:100%;margin-top:8px">CLOSE</button>`,()=>{});
+ $('#onSw').onclick=()=>onlineAuth(mode==='in'?'up':'in');
+ $('#onGo').onclick=async()=>{const em=$('#onEmail').value.trim(),pw=$('#onPw').value;if(!em||pw.length<6)return onErr({message:'Enter your email and a password of at least 6 characters.'});
+  onBusy(mode==='in'?'Signing in…':'Creating your account…');
+  try{if(mode==='in')await onSignIn(em,pw);else await onSignUp(em,pw,($('#onCoach').value.trim()||'Coach').slice(0,30));await cloudSync().catch(()=>{});onlineHome()}catch(e){onErr(e)}}}
+function createLeagueUI(){const pk=teamPicker([],ti=>go(ti));
+ modal(`<h3>CREATE LEAGUE</h3><label for="lgName">League name</label><input id="lgName" maxlength="40" placeholder="The Boys League"><h3 style="margin-top:12px">PICK YOUR SCHOOL</h3>${pk.html}<p id="onMsg" class="dim"></p><button class="btn alt" id="mOk" style="width:100%">CANCEL</button>`,()=>{});pk.wire();
+ async function go(ti){onBusy('Creating league…');try{const l=await rpc('create_league',{p_name:$('#lgName').value,p_ti:ti,p_coach:ON.me.coach});leagueLobby((Array.isArray(l)?l[0]:l).id)}catch(e){onErr(e)}}}
+function joinLeagueUI(){modal(`<h3>JOIN A LEAGUE</h3><label for="lgCode">League code</label><input id="lgCode" maxlength="6" style="text-transform:uppercase;letter-spacing:4px" placeholder="ABC123"><p id="onMsg" class="dim"></p><button class="btn" id="lgFind" style="width:100%">FIND LEAGUE</button><button class="btn alt" id="mOk" style="width:100%;margin-top:8px">CANCEL</button>`,()=>{});
+ $('#lgFind').onclick=async()=>{const code=$('#lgCode').value.trim().toUpperCase();if(code.length<4)return onErr({message:'Enter the code your friend sent you.'});onBusy('Looking…');
+  try{const taken=await rpc('league_taken',{p_code:code})||[];if(!taken.length)throw new Error('No league with that code');
+   const pk=teamPicker(taken,async ti=>{onBusy('Joining…');try{const l=await rpc('join_league',{p_code:code,p_ti:ti,p_coach:ON.me.coach});leagueLobby((Array.isArray(l)?l[0]:l).id)}catch(e){onErr(e)}});
+   modal(`<h3>JOIN ${esc(taken[0].name.toUpperCase())}</h3><p class="dim" style="margin-top:0">${taken.length} coach${taken.length>1?'es':''} in so far. Pick a school that isn't taken.</p>${pk.html}<p id="onMsg" class="dim"></p><button class="btn alt" id="mOk" style="width:100%">CANCEL</button>`,()=>{});pk.wire()}catch(e){onErr(e)}}}
+let lobbyPoll=null;
+async function leagueLobby(id){clearInterval(lobbyPoll);
+ const draw=async()=>{try{const l=(await sbRaw(`/rest/v1/leagues?select=*&id=eq.${id}`)||[])[0];if(!l)throw new Error('League not found');const ms=await leagueMembers(id),cm=l.commish===ON.sess.user.id;
+  modal(`<h3>${esc(l.name.toUpperCase())}</h3><div class="card" style="text-align:center"><div class="dim">LEAGUE CODE · text this to your friends</div><div style="font:22px 'Press Start 2P',monospace;letter-spacing:6px;color:var(--acc);margin:8px 0">${l.code}</div><button class="btn alt sm" id="lgCopy">COPY INVITE</button></div>
+  <div class="card"><h3>COACHES (${ms.length})</h3>${ms.map(m=>`<div class="li"><span class="k">${abBox(TEAMS[m.ti].a,TEAMS[m.ti].c)}</span><span class="n">${esc(TEAMS[m.ti].n)}<span class="sub">Coach ${esc(m.coach)}${m.user_id===l.commish?' · commissioner':''}${m.user_id===ON.sess.user.id?' · you':''}</span></span></div>`).join('')}<p class="dim">Every other school is run by the computer.</p></div>
+  <p class="dim">${l.status==='lobby'?(cm?'When everyone has joined, you start the season. The season engine is the next piece being built.':'Waiting for the commissioner to start the season.'):`Season ${l.season} · week ${l.week+1}`}</p>
+  <p id="onMsg" class="dim"></p><div class="row2">${cm?'':'<button class="danger" id="lgLeave">LEAVE LEAGUE</button>'}<button class="btn alt" id="lgBack">BACK</button></div>`,()=>clearInterval(lobbyPoll));
+  $('#lgBack').onclick=()=>{clearInterval(lobbyPoll);onlineHome()};
+  $('#lgCopy').onclick=async()=>{const t=`Join my Omaha Bound league "${l.name}"! Open the game, tap ONLINE, then JOIN WITH CODE and enter ${l.code}`;try{await navigator.clipboard.writeText(t);onBusy('Invite copied. Paste it in a text.')}catch(e){onBusy(t)}};
+  const lv=$('#lgLeave');if(lv)lv.onclick=async()=>{if(lv.dataset.arm!=='1'){lv.dataset.arm='1';lv.textContent='TAP AGAIN TO LEAVE';return}try{await sbRaw(`/rest/v1/league_members?league_id=eq.${id}&user_id=eq.${ON.sess.user.id}`,{method:'DELETE'});clearInterval(lobbyPoll);onlineHome()}catch(e){onErr(e)}};
+ }catch(e){onErr(e)}};
+ await draw();lobbyPoll=setInterval(()=>{if($('#modal').hidden){clearInterval(lobbyPoll);return}if(!document.activeElement||document.activeElement.tagName!=='INPUT')draw()},15000)}
+$('#bOnline').onclick=()=>onlineHome();
 // tap any team anywhere in the hub (standings, schedule, polls, RPI) to open its page
 $('#hBody').addEventListener('click',e=>{const el=e.target.closest('[data-team]');if(el)teamModal(+el.dataset.team)});
 $('#mBody').addEventListener('click',e=>{const el=e.target.closest('tr[data-team]');if(el)teamModal(+el.dataset.team)});

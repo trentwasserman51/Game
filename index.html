@@ -692,6 +692,7 @@ function bestPen(){const c0=S.pO.slice(4).map(P).filter(p=>p&&!G.used.has(p.id))
  return pool.sort((a,b)=>ovr(b)*(.55+enOf(b)/220)-ovr(a)*(.55+enOf(a)/220))[0]}
 function gs(b){return G.gs[b.id]||(G.gs[b.id]={h:0,ab:0,hr:0,rbi:0})}
 function rec(b,ev,a){
+ if(G&&G.h2h&&!b.opp){const H=G.h2h;H.pa++;if(HITS.has(ev))H.h++;if(ev==='BB')H.bb++;if(ev==='K')H.k++}
  if(b.opp){if(HITS.has(ev))G.hits.them++;const x=G.pl[G.pit.id]||(G.pl[G.pit.id]={o:0,r:0});x.h=(x.h||0)+(HITS.has(ev)?1:0);x.bb=(x.bb||0)+(ev==='BB'?1:0);x.k=(x.k||0)+(ev==='K'?1:0);return}
  const s=b.st,g=gs(b),sac=ev==='BB'||ev==='SAC'||(ev==='FO'&&a&&a.runs);
  if(!sac){s.ab++;g.ab++}
@@ -715,7 +716,7 @@ function nextHalf(){
  return false;
 }
 const walkoff=()=>!G.top&&G.inning>=9&&homeSc()>awaySc();
-const goNext=()=>nextHalf()?endGame():beginHalf();
+const goNext=()=>G.h2h?h2hHalfDone(false):nextHalf()?endGame():beginHalf();
 function say(t,sub,ms,fn){
  G.mode='msg';const bn=$('#banner');bn.innerHTML=esc(t)+(sub?`<small>${esc(sub)}</small>`:'');bn.hidden=false;
  gClear(G.tm);const tok=G.id;
@@ -1246,6 +1247,7 @@ function finishPlay(){
 
 /* ---------- end of game, season flow ---------- */
 function endGame(quiet){
+ if(G&&G.h2h)return h2hHalfDone(true);
  G.mode='over';gClear(G.tm);TIMERS.length=0;$('#banner').hidden=true;
  const win=G.sc.us>G.sc.them;
  for(const id in G.pl){const p=P(+id),x=G.pl[id];if(p){p.st.o+=x.o;p.st.r+=x.r;p.st.h+=x.h||0;p.st.bb+=x.bb||0;p.st.k+=x.k||0}}
@@ -2204,7 +2206,7 @@ function resume(){if(GPZ==null)return;GPZoff+=_rnow()-GPZ;GPZ=null}
 function toggleAuto(){if(!G)return;G.autoSim=!G.autoSim;G.autoAt=0;$('#bAuto').classList.toggle('on',G.autoSim);$('#bAuto').textContent=G.autoSim?'AUTO ON':'AUTO'}
 $('#bPause').onclick=e=>{e.stopPropagation();pauseGame()};$('#bSimAB').onclick=e=>{e.stopPropagation();simAB()};$('#bAuto').onclick=e=>{e.stopPropagation();toggleAuto()};
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&G&&G.mode!=='over'&&!$('#game').hidden)pauseGame()});
-function simRest(){if(!G||G.mode==='over')return;if(GPZ!=null)resume();G.autoSim=false;G.id=++gid;gClear(G.tm);TIMERS.length=0;G.from=99;G.play=null;$('#banner').hidden=true;let over=nextHalf();while(!over){halfSim();over=nextHalf()}endGame()};
+function simRest(){if(!G||G.mode==='over')return;if(G.h2h){closeModal();if(GPZ!=null)resume();modal('<h3>HEAD-TO-HEAD</h3><p>You can sim at-bats one at a time, or turn on auto-sim, but the rest of a head-to-head game is played half-inning by half-inning.</p><button class="btn" id="mOk">OK</button>',()=>{});return}if(GPZ!=null)resume();G.autoSim=false;G.id=++gid;gClear(G.tm);TIMERS.length=0;G.from=99;G.play=null;$('#banner').hidden=true;let over=nextHalf();while(!over){halfSim();over=nextHalf()}endGame()};
 function simRestOfWeek(){
  if(S.phase!=='season')return;const w=S.sched[S.week].w,lines=[];let note='';
  while(S.phase==='season'&&S.week<S.sched.length&&S.sched[S.week].w===w&&!(S.online&&w>(S.lgWeek??0))){const r=playGame(true,true);lines.push(r.line);if(r.note){note=r.note;break}}
@@ -2241,7 +2243,7 @@ function hHome(){
  if(S.online){const lw=S.lgWeek??0,wait=S.phase==='season'&&S.sched[S.week]&&S.sched[S.week].w>lw;
   h+=`<div class="card"><h3>ONLINE LEAGUE · ${esc(S.online.name.toUpperCase())}</h3><p style="margin-top:0">Code <b style="color:var(--acc)">${esc(S.online.code)}</b> · ${lw>=12?'Regular season over':`League week ${lw+1} of 12`}</p>
   ${wait?`<div class="msg">You're done with week ${lw+1}. Waiting for the commissioner to advance the week.</div>`:''}
-  <div id="lgStat" class="dim" style="font-size:17px">${lgStatHtml}</div>
+  <div id="lgStat" class="dim" style="font-size:17px">${lgStatHtml}</div><div id="h2hBox"></div>
   <div class="row2"><button class="btn alt" id="lgView">LEAGUE &amp; COACHES</button>${S.online.cm?`<button class="btn tc" id="lgAdv" ${lw>=12?'disabled':''}>ADVANCE WEEK</button>`:'<button class="btn alt" id="lgRef">CHECK FOR UPDATES</button>'}</div></div>`}
  if(S.phase==='off'){
   h+=`<div class="card"><h3>OFFSEASON · BEFORE SEASON ${S.season+1}</h3>${S.offMsgs.length?S.offMsgs.map(m=>`<div class="msg">${esc(m)}</div>`).join(''):'<div class="msg">No departures this year.</div>'}
@@ -2270,6 +2272,7 @@ function hHome(){
  if(q('#bPlay')){q('#bPlay').onclick=()=>playGame(false);q('#bSim').onclick=()=>playGame(true);if(q('#bSimW'))q('#bSimW').onclick=simRestOfWeek;
   q('#seg').querySelectorAll('button').forEach(b=>b.onclick=()=>{S.playFrom=+b.dataset.i;save();renderHub()});
   q('#segP').querySelectorAll('button').forEach(b=>b.onclick=()=>{S.pitchOn=b.dataset.v==='1';save();renderHub()})}
+ if(S.online)h2hBanner();
  if(S.online){if(q('#lgView'))q('#lgView').onclick=()=>leagueLobby(S.online.lid);if(q('#lgAdv'))q('#lgAdv').onclick=()=>lgAdvanceUI();if(q('#lgRef'))q('#lgRef').onclick=()=>lgRefresh(true);
   if(S.phase==='season'&&S.sched[S.week]&&S.sched[S.week].w>(S.lgWeek??0)){const p=q('#bPlay');if(p){p.disabled=true;q('#bSim').disabled=true;const w=q('#bSimW');if(w)w.disabled=true}}
   lgRefresh(false)}
@@ -2522,6 +2525,7 @@ const SB_URL='https://qqstmemfqiiclpdqlvdw.supabase.co',SB_KEY='sb_publishable_5
 const SKEY='omaha-bound-session',ON={sess:null,me:null};
 const onCfg=()=>!!(SB_URL&&SB_KEY);
 try{ON.sess=JSON.parse(localStorage.getItem(SKEY)||'null')}catch(e){}
+if(ON.sess&&onCfg())setTimeout(()=>pushSubscribe(false).catch(()=>{}),3000);
 const setSess=x=>{ON.sess=x?{access_token:x.access_token,refresh_token:x.refresh_token,exp:Date.now()+((x.expires_in||3600)-60)*1000,user:{id:x.user.id,email:x.user.email}}:null;try{x?localStorage.setItem(SKEY,JSON.stringify(ON.sess)):localStorage.removeItem(SKEY)}catch(e){}};
 async function sbRaw(path,{method='GET',body,headers={},auth=true}={}){
  const h={apikey:SB_KEY,'Content-Type':'application/json',...headers};
@@ -2536,7 +2540,7 @@ async function onSignUp(email,pw,coach){const j=await sbRaw('/auth/v1/signup',{m
  if(!j||!j.access_token)throw new Error('Account made. Check your email to confirm it, then sign in. (Turning off "Confirm email" in Supabase skips this.)');
  setSess(j);await sbRaw('/rest/v1/profiles',{method:'POST',body:{id:j.user.id,coach},headers:{Prefer:'resolution=merge-duplicates,return=minimal'}});ON.me={coach}}
 async function onSignIn(email,pw){const j=await sbRaw('/auth/v1/token?grant_type=password',{method:'POST',body:{email,password:pw},auth:false});setSess(j);await onLoadMe()}
-async function onLoadMe(){const r=await sbRaw(`/rest/v1/profiles?select=coach&id=eq.${ON.sess.user.id}`);ON.me=r&&r[0]?r[0]:{coach:'Coach'};
+async function onLoadMe(){setTimeout(()=>pushSubscribe(false).catch(()=>{}),1500);const r=await sbRaw(`/rest/v1/profiles?select=coach&id=eq.${ON.sess.user.id}`);ON.me=r&&r[0]?r[0]:{coach:'Coach'};
  if(!r||!r[0])await sbRaw('/rest/v1/profiles',{method:'POST',body:{id:ON.sess.user.id,coach:'Coach'},headers:{Prefer:'resolution=merge-duplicates,return=minimal'}})}
 function onSignOut(){const t=ON.sess;setSess(null);ON.me=null;if(t)fetch(SB_URL+'/auth/v1/logout',{method:'POST',headers:{apikey:SB_KEY,Authorization:'Bearer '+t.access_token}}).catch(()=>{})}
 // ---- cloud saves: every career is copied to your account, so you can pick it up on any device ----
@@ -2570,11 +2574,12 @@ async function onlineHome(){
  try{if(!ON.me)await onLoadMe();const ls=await myLeagues();
   modal(`<h3>ONLINE</h3><p style="margin-top:0">Coach <b>${esc(ON.me.coach)}</b> <span class="dim">· ${esc(ON.sess.user.email)}</span></p>
   <div class="card"><h3>CLOUD SAVES</h3><p class="dim" style="margin-top:0">Your careers are copied to your account automatically, so you can play them on any device you sign in on.</p><button class="btn alt" id="onSync" style="width:100%">SYNC CAREERS NOW</button></div>
-  <div class="card"><h3>YOUR LEAGUES</h3>${ls.length?ls.map(l=>`<button class="li" data-lg="${l.id}"><span class="k">${abBox(TEAMS[l.myTi].a,TEAMS[l.myTi].c)}</span><span class="n">${esc(l.name)}<span class="sub">Code ${l.code} · ${l.status==='lobby'?'waiting to start':`Season ${l.season} · week ${l.week+1}`}</span></span></button>`).join(''):'<p class="dim">No leagues yet.</p>'}
+  ${alertsCard()}<div class="card"><h3>YOUR LEAGUES</h3>${ls.length?ls.map(l=>`<button class="li" data-lg="${l.id}"><span class="k">${abBox(TEAMS[l.myTi].a,TEAMS[l.myTi].c)}</span><span class="n">${esc(l.name)}<span class="sub">Code ${l.code} · ${l.status==='lobby'?'waiting to start':`Season ${l.season} · week ${l.week+1}`}</span></span></button>`).join(''):'<p class="dim">No leagues yet.</p>'}
   <div class="row2" style="margin-top:8px"><button class="btn" id="onCreate">CREATE LEAGUE</button><button class="btn alt" id="onJoin">JOIN WITH CODE</button></div></div>
   <p id="onMsg" class="dim"></p><div class="row2"><button class="danger" id="onOut">SIGN OUT</button><button class="btn alt" id="mOk">CLOSE</button></div>`,()=>{});
   $('#onSync').onclick=async()=>{onBusy('Syncing…');try{onBusy(await cloudSync())}catch(e){onErr(e)}};
   $('#onOut').onclick=()=>{onSignOut();closeModal()};
+  const pb=$('#onPush');if(pb)pb.onclick=async()=>{onBusy('Turning on alerts…');try{const ok=await pushSubscribe(true);onBusy(ok?'Alerts are on for this phone.':'Alerts were not allowed.');if(ok)pb.textContent='RE-CONNECT ALERTS'}catch(e){onErr(e)}};
   $('#onCreate').onclick=()=>createLeagueUI();$('#onJoin').onclick=()=>joinLeagueUI();
   $('#mBody').querySelectorAll('[data-lg]').forEach(b=>b.onclick=()=>leagueLobby(b.dataset.lg));
  }catch(e){onErr(e)}}
@@ -2614,6 +2619,93 @@ async function leagueLobby(id){clearInterval(lobbyPoll);
  }catch(e){onErr(e)}};
  await draw();lobbyPoll=setInterval(()=>{if($('#modal').hidden){clearInterval(lobbyPoll);return}if(!document.activeElement||document.activeElement.tagName!=='INPUT')draw()},15000)}
 $('#bOnline').onclick=()=>onlineHome();
+/* ---------- phone alerts (web push): "your turn" and "new week" ---------- */
+const VAPID_PUB='BFbp0gt2fWS6tAXO4x9SN3GWoClL4DRMdKA5KIsTaGbi8hTwiTGOElmnFOv_WPAMJ3Nn92TEFuu8_bQQWoOq5xk';
+const pushOK=()=>'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window&&location.protocol==='https:';
+const isIOS=()=>/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const standalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+const b64u=s=>{const p='='.repeat((4-s.length%4)%4),b=atob((s+p).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from(b,c=>c.charCodeAt(0))};
+function alertState(){if(location.protocol!=='https:')return'site';if(isIOS()&&!standalone())return'homescreen';if(!pushOK())return'unsupported';return Notification.permission}
+async function pushSubscribe(ask){if(!pushOK()||!ON.sess)return false;const reg=await navigator.serviceWorker.register('sw.js');
+ if(ask){const p=await Notification.requestPermission();if(p!=='granted')return false}else if(Notification.permission!=='granted')return false;
+ await navigator.serviceWorker.ready;let sub=await reg.pushManager.getSubscription();if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(VAPID_PUB)});
+ const j=sub.toJSON();await sbRaw('/rest/v1/push_subs',{method:'POST',body:{user_id:ON.sess.user.id,endpoint:j.endpoint,sub:j},headers:{Prefer:'resolution=merge-duplicates,return=minimal'}});return true}
+const notify=(type,extra)=>{if(!ON.sess)return;sbRaw('/functions/v1/notify',{method:'POST',body:{type,...extra}}).catch(()=>{})};
+function alertsCard(){const st=alertState();const msg={site:'Alerts only work from your game link (github.io).',homescreen:'On iPhone, alerts only work once the game is on your Home Screen: tap Share → Add to Home Screen, then open it from the icon and come back here.',unsupported:"This browser can't do alerts. Try Safari on iPhone or Chrome on Android.",denied:'Alerts are blocked for this game. Turn them on in your phone Settings → Notifications (or the browser site settings).',granted:'Alerts are on. You get one when it\'s your turn and when a new week opens.',default:"Get a buzz on your phone when it's your turn to bat and when the commissioner opens a new week."}[st]||'';
+ return`<div class="card"><h3>PHONE ALERTS</h3><p class="dim" style="margin-top:0">${msg}</p>${st==='default'||st==='granted'?`<button class="btn ${st==='granted'?'alt':''}" id="onPush" style="width:100%">${st==='granted'?'RE-CONNECT ALERTS':'TURN ON ALERTS'}</button>`:''}</div>`}
+/* ---------- head-to-head: you bat your half against the computer pitching your friend's real staff, then it's his turn ---------- */
+const H2H={hum:{},snap:{},coach:{},rows:[]};
+const h2hCode=wk=>wk.w*10+(wk.mid?0:wk.g);
+const h2hRowFor=wk=>{const hm=wk.h?S.me:wk.t,aw=wk.h?wk.t:S.me;return H2H.rows.find(r=>r.week===h2hCode(wk)&&r.home_ti===hm&&r.away_ti===aw)};
+const h2hDesc=st=>st?`${st.top?'Top':'Bottom'} ${ord(st.inn)}`:'Top 1st';
+function h2hBanner(){const el=$('#h2hBox');if(!el||!S.online)return;const me=ON.sess&&ON.sess.user.id,lw=S.lgWeek??0;
+ const mine=H2H.rows.filter(r=>r.turn===me&&r.status!=='final'&&Math.floor(r.week/10)>=lw);
+ const wk=S.phase==='season'?S.sched[S.week]:null,vsF=wk&&wk.r==null&&H2H.hum[wk.t]!=null&&wk.w<=lw;
+ let h='';
+ for(const r of mine){const oti=r.home===me?r.away_ti:r.home_ti,side=r.home===me?'h':'a',os=side==='h'?'a':'h',st=r.state;
+  h+=`<div class="msg" style="border-color:var(--acc)"><b style="color:var(--acc)">YOUR TURN</b> vs ${esc(TEAMS[oti].n)} (${esc(H2H.coach[oti]||'friend')}) · ${h2hDesc(st)} · ${S.abbr} ${st.sc[side]}, ${esc(TEAMS[oti].a)} ${st.sc[os]}${st.last?`<br><span class="dim">${esc(st.last)}</span>`:''}<button class="btn tc" data-h2h="${r.id}" style="width:100%;margin-top:6px">BAT NOW</button></div>`}
+ if(vsF&&!mine.some(r=>r===h2hRowFor(wk))){const r=h2hRowFor(wk),awayMe=!wk.h,coach=H2H.coach[wk.t]||'your friend';
+  if(!r)h+=`<div class="msg">This game is head-to-head against ${esc(coach)}. ${awayMe?'You bat first.':`${esc(coach)} bats first.`}${awayMe?'<button class="btn tc" id="h2hNew" style="width:100%;margin-top:6px">START GAME · BAT TOP 1ST</button>':'<button class="btn alt" id="h2hNew" style="width:100%;margin-top:6px">START GAME · SEND HIM THE TOP 1ST</button>'}</div>`;
+  else if(r.status==='final')h+=`<div class="msg">Final vs ${esc(TEAMS[wk.t].n)} is in.</div>`;
+  else h+=`<div class="msg">Head-to-head vs ${esc(coach)} · ${h2hDesc(r.state)} · waiting on him to bat.</div>`;
+  if(S.sched.slice(S.week+1).some(g=>g.r==null&&g.w===wk.w))h+=`<button class="btn alt" id="h2hSkip" style="width:100%">PLAY YOUR NEXT GAME WHILE YOU WAIT</button>`}
+ el.innerHTML=h;
+ el.querySelectorAll('[data-h2h]').forEach(b=>b.onclick=()=>h2hPlay(H2H.rows.find(r=>r.id===b.dataset.h2h)));
+ const nb=$('#h2hNew');if(nb)nb.onclick=()=>h2hCreate(wk);
+ const sk=$('#h2hSkip');if(sk)sk.onclick=()=>{const i=S.sched.findIndex((g,j)=>j>S.week&&g.r==null&&g.w===wk.w);if(i>0){const x=S.sched.splice(S.week,1)[0];S.sched.splice(i,0,x);save();renderHub()}};
+ // the normal PLAY buttons don't apply to a game against a friend
+ if(vsF){for(const id of['#bPlay','#bSim']){const b=$(id);if(b)b.disabled=true}const w=$('#bSimW');if(w)w.disabled=true}}
+async function h2hCreate(wk){const me=ON.sess.user.id,fu=H2H.hum[wk.t],hm=wk.h?S.me:wk.t,aw=wk.h?wk.t:S.me;
+ const init={inn:1,top:true,sc:{h:0,a:0},bi:{h:0,a:0},line:{h:[],a:[]},pit:{h:{},a:{}},box:{h:{pit:{},bat:{}},a:{pit:{},bat:{}}},last:'',final:null};
+ try{await lgPushTeam();const r=await sbRaw('/rest/v1/games',{method:'POST',body:{league_id:S.online.lid,season:S.season,week:h2hCode(wk),home:wk.h?me:fu,away:wk.h?fu:me,home_ti:hm,away_ti:aw,state:init,turn:wk.h?fu:me,status:'live'},headers:{Prefer:'return=representation'}});
+  H2H.rows.push(...(r||[]))}catch(e){lgLast=0;await lgRefresh(true);if(!h2hRowFor(wk))return modal(`<h3>COULDN'T START</h3><p>${esc(e.message)}</p><p class="dim">If this says "violates row-level security", run the online-setup-2.sql update in Supabase first.</p><button class="btn" id="mOk">OK</button>`,()=>{})}
+ const row=h2hRowFor(wk);if(row&&row.turn===me)h2hPlay(row);else{if(row)notify('turn',{game_id:row.id});renderHub()}}
+function h2hPitcher(st,os,snap,g,myLead){const Pp=snap.pit,cur=st.pit[os];
+ if(!cur.id){const sp=Pp.slice(0,4)[g===0?3:g-1]||Pp[0];Object.assign(cur,{id:sp.id,pc:0,r:0,used:[sp.id]})}
+ let p=Pp.find(x=>x.id===cur.id)||Pp[0];const lead=-myLead;
+ if(cur.pc>50+p.sta*.55||cur.r>=5){const av=Pp.filter((x,i)=>i>=4&&!cur.used.includes(x.id));
+  let n=st.inn>=9&&lead>=1&&lead<=3?av.find(x=>x.role==='CL'):st.inn===8&&lead>=0&&lead<=3?av.find(x=>x.role==='SU'):av.find(x=>!['CL','SU'].includes(x.role));n=n||av[0];
+  if(n){Object.assign(cur,{id:n.id,pc:0,r:0});cur.used.push(n.id);p=n}}
+ return{...p,ars:p.ars&&p.ars.length?p.ars:genArsenal({pos:p.pos,stf:p.stf,th:p.th}).ars,opp:true}}
+function h2hPlay(row){if(!row)return;const me=ON.sess.user.id;if(row.turn!==me)return renderHub();
+ const side=row.home===me?'h':'a',os=side==='h'?'a':'h',oti=side==='h'?row.away_ti:row.home_ti,st=JSON.parse(JSON.stringify(row.state)),snap=H2H.snap[oti];
+ const w=Math.floor(row.week/10),g=row.week%10;
+ if(S.hO.length<9)return modal('<h3>NEED 9 HITTERS</h3><button class="btn" id="mOk">OK</button>',()=>{});
+ newGame({n:TEAMS[oti].n,a:TEAMS[oti].a,c:TEAMS[oti].c,o:S.rat[oti],ti:oti},side==='h',false);
+ G.h2h={row,st,side,os,oti,pa:0,h:0,bb:0,k:0};G.from=1;G.inning=st.inn;G.top=st.top;G.sc.us=st.sc[side];G.sc.them=st.sc[os];G.bi=st.bi[side]||0;
+ if(snap){G.oppL=snap.hit.map(p=>({...p,opp:true}));G.oppP=h2hPitcher(st,os,snap,g,st.sc[side]-st.sc[os]);G.opn=G.oppP.n}
+ G.h2h.pid=st.pit[os].id;
+ BG=null;show('#game');hud();beginHalf();if(!raf)raf=requestAnimationFrame(loop)}
+async function h2hHalfDone(walk){const H=G.h2h;if(H.done)return;H.done=1;const st=H.st,side=H.side,os=H.os,me=ON.sess.user.id;
+ const runs=G.sc.us-st.sc[side],lab=`${G.top?'top':'bottom'} of the ${ord(G.inning)}`,pc=Math.round(H.pa*3.9);
+ st.sc[side]=G.sc.us;st.bi[side]=G.bi;st.line[side].push(runs);
+ const cur=st.pit[os];if(cur.id!=null){cur.pc=(cur.pc||0)+pc;cur.r=(cur.r||0)+runs;const bx=st.box[os].pit[cur.id]||(st.box[os].pit[cur.id]={o:0,r:0,h:0,bb:0,k:0,pc:0});bx.o+=walk?G.outs:3;bx.r+=runs;bx.h+=H.h;bx.bb+=H.bb;bx.k+=H.k;bx.pc+=pc}
+ for(const id in G.gs){const g0=G.gs[id],b=st.box[side].bat[id]||(st.box[side].bat[id]={ab:0,h:0,hr:0,rbi:0});b.ab=g0.ab;b.h=g0.h;b.hr=g0.hr;b.rbi=g0.rbi}
+ const over=walk||nextHalf();st.inn=G.inning;st.top=G.top;
+ st.last=`${S.abbr} ${runs?`scored ${runs} in the`:'went down in the'} ${lab}`;
+ if(over)st.final={h:st.sc.h,a:st.sc.a};
+ const other=side==='h'?H.row.away:H.row.home;G.mode='over';gClear(G.tm);TIMERS.length=0;$('#banner').hidden=true;
+ let sent=false,err='';
+ try{const r=await sbRaw(`/rest/v1/games?id=eq.${H.row.id}&turn=eq.${me}`,{method:'PATCH',body:{state:st,turn:over?null:other,status:over?'final':'live',updated_at:new Date().toISOString()},headers:{Prefer:'return=representation'}});
+  sent=!!(r&&r.length);if(sent){const i=H2H.rows.findIndex(x=>x.id===H.row.id);if(i>=0)H2H.rows[i]=r[0];notify(over?'final':'turn',{game_id:H.row.id})}else err='This turn was already played somewhere else.'}catch(e){err=e.message}
+ if(sent&&over)h2hApplyFinal(H2H.rows.find(x=>x.id===H.row.id));
+ save();
+ const opp=TEAMS[H.oti];
+ modal(sent?(over?`<h3>FINAL</h3><p>${esc(S.abbr)} ${st.sc[side]}, ${esc(opp.a)} ${st.sc[os]}</p><p class="dim">${st.sc[side]>st.sc[os]?'You win!':'Tough loss.'} The result counts for both of you.</p>`
+  :`<h3>YOUR HALF IS IN</h3><p>${esc(st.last)}.</p><p>${esc(S.abbr)} ${st.sc[side]}, ${esc(opp.a)} ${st.sc[os]} · ${esc(H2H.coach[H.oti]||'Your friend')} bats the ${h2hDesc(st).toLowerCase()} next.</p><p class="dim">You'll see YOUR TURN on your home screen when he's done.</p>`)
+  :`<h3>DIDN'T SEND</h3><p>${esc(err)}</p><p class="dim">Your at-bats this half still count in your stats. Check your connection and open the game again from your home screen.</p>`,null);
+ $('#mBody').insertAdjacentHTML('beforeend','<button class="btn" id="mOk" style="width:100%">BACK TO HOME</button>');$('#mOk').onclick=()=>{closeModal();G=null;tab='home';showHub();lgLast=0;lgRefresh(true)}}
+// both coaches apply a finished head-to-head game to their own season: record, standings, pitchers' lines and arm fatigue
+function h2hApplyFinal(r){if(!r||!r.state||!r.state.final||!S.online)return;S.h2hDone=S.h2hDone||[];if(S.h2hDone.includes(r.id))return;
+ const me=ON.sess.user.id,side=r.home===me?'h':'a',os=side==='h'?'a':'h',w=Math.floor(r.week/10),g=r.week%10,st=r.state;
+ const wk=S.sched.find(x=>x.w===w&&(g===0?x.mid:x.g===g)&&x.t===(side==='h'?r.away_ti:r.home_ti));S.h2hDone.push(r.id);if(!wk||wk.r!=null){save();return}
+ const us=st.final[side],them=st.final[os],win=us>them;wk.r=[us,them];if(win)S.w++;else S.l++;
+ result(S.me,wk.t,win,wk.h,wk.c);
+ for(const id in st.box[side].pit){const p=P(+id),x=st.box[side].pit[id];if(!p)continue;p.st.o+=x.o;p.st.r+=x.r;p.st.h+=x.h;p.st.bb+=x.bb;p.st.k+=x.k;p.st.g++;p.lastPC=x.pc;p.en=Math.max(0,enOf(p)-x.pc*1.25)}
+ for(const id in st.box[side].bat){const p=P(+id);if(p)p.st.g++}
+ S.recent.unshift(`${win?'W':'L'} ${us}–${them} ${wk.h?'vs':'at'} ${TEAMS[wk.t].n} (head-to-head)`);
+ while(S.week<S.sched.length&&S.sched[S.week].r!=null)S.week++;
+ lgReport(wk,[us,them]);save()}
 /* ---------- online league season: one shared schedule and set of results; the commissioner advances the week ---------- */
 const pW=(rat,a,b,home)=>1/(1+Math.pow(10,-((rat[a]-rat[b])+(home?2.5:-2.5))/22));
 function lgMakeWorld(seed,season=1){return withSeed(seed,()=>{
@@ -2662,12 +2754,21 @@ let lgLast=0,lgW=null,lgStatHtml='';
 async function lgRefresh(force){if(!S||!S.online||!onCfg()||!ON.sess)return;if(!force&&Date.now()-lgLast<20000)return;lgLast=Date.now();
  try{const lt=(await sbRaw(`/rest/v1/leagues?select=week,status&id=eq.${S.online.lid}`)||[])[0];if(!lt)throw new Error('League not found');
   const l=lt.week!==S.lgWeek||force||!lgW?await lgFetch(S.online.lid):{id:S.online.lid,world:null,week:lt.week};if(l.world)lgW=l.world;const ch=l.world?lgSync(l):false;const el=$('#lgStat');
-  const ms=await leagueMembers(l.id),rows=await sbRaw(`/rest/v1/league_members?select=ti,coach,team&league_id=eq.${l.id}`)||[];
+  const rows=await sbRaw(`/rest/v1/league_members?select=user_id,ti,coach,team&league_id=eq.${l.id}`)||[];
+  H2H.hum={};H2H.snap={};H2H.coach={};for(const m of rows){if(m.ti===S.me)continue;H2H.hum[m.ti]=m.user_id;H2H.coach[m.ti]=m.coach;if(m.team&&m.team.snap)H2H.snap[m.ti]=m.team.snap}
+  const me=ON.sess.user.id;H2H.rows=await sbRaw(`/rest/v1/games?select=*&league_id=eq.${l.id}&season=eq.${S.season}&or=(home.eq.${me},away.eq.${me})`).catch(()=>[])||[];
+  for(const r of H2H.rows)if(r.status==='final')h2hApplyFinal(r);
+  if(Date.now()-lgPushAt>120000||S.lgPending)lgPushTeam();
+  if(!$('#hub').hidden&&tab==='home')h2hBanner();
   if(lgW&&lgW.week===S.lgWeek){const W=lgW,w=W.week;lgStatHtml=w>=12?'':rows.map(m=>{const need=lgSchedFor(m.ti,W).filter(g=>g.w===w).length,done=Object.keys((m.team&&m.team.res)||{}).filter(k=>k.startsWith(w+'-')).length;return`${esc(TEAMS[m.ti].a)} (${esc(m.coach)}): ${Math.min(done,need)}/${need} played`}).join(' · ');const e2=$('#lgStat');if(e2)e2.innerHTML=lgStatHtml}
   if(ch&&!$('#hub').hidden)renderHub()}catch(e){const el=$('#lgStat');if(el)el.textContent=e.message}}
 function lgWaitMsg(){modal(`<h3>WEEK ${(S.lgWeek??0)+1} IS DONE</h3><p>You've played all of your games this week. The next week opens when the commissioner advances the league.</p><button class="btn" id="mOk" style="width:100%">OK</button>`,()=>{})}
-async function lgReport(wk,score){if(!S.online)return;S.lgRes=S.lgRes||{};S.lgRes[`${wk.w}-${wk.mid?0:wk.g}`]=score;save();
- if(!ON.sess)return;try{await sbRaw(`/rest/v1/league_members?league_id=eq.${S.online.lid}&user_id=eq.${ON.sess.user.id}`,{method:'PATCH',body:{team:{res:S.lgRes,season:S.season}},headers:{Prefer:'return=minimal'}})}catch(e){S.lgPending=1}}
+async function lgReport(wk,score){if(!S.online)return;S.lgRes=S.lgRes||{};S.lgRes[`${wk.w}-${wk.mid?0:wk.g}`]=score;save();await lgPushTeam()}
+function lgSnap(){const H=lineup().map(p=>({id:p.id,n:p.n,pos:posOf(p),hand:p.hand,sk:p.sk,con:p.con,pow:p.pow,spd:p.spd,def:p.def,num:p.num,ht:p.ht,wt:p.wt}));
+ const Pp=S.pO.map(P).filter(Boolean).map(p=>({id:p.id,n:p.n,pos:p.pos,th:p.th,slot:p.slot,sk:p.sk,stf:p.stf,ctl:p.ctl,sta:p.sta,ars:p.ars,role:roleOf(p),num:p.num,ht:p.ht,wt:p.wt}));return{hit:H,pit:Pp}}
+let lgPushAt=0;
+async function lgPushTeam(){if(!S||!S.online||!ON.sess)return;lgPushAt=Date.now();
+ try{await sbRaw(`/rest/v1/league_members?league_id=eq.${S.online.lid}&user_id=eq.${ON.sess.user.id}`,{method:'PATCH',body:{team:{res:S.lgRes||{},season:S.season,snap:lgSnap()}},headers:{Prefer:'return=minimal'}});S.lgPending=0}catch(e){S.lgPending=1}}
 // start a league career for your school from the league's world (works on day one or any week after)
 function lgCareer(l,ti){const W=l.world;newCareer(ti);
  S.online={lid:l.id,code:l.code,name:l.name,cm:l.commish===ON.sess.user.id};S.lgSeed=W.seed;S.rat=W.rat.slice();
@@ -2691,7 +2792,7 @@ async function lgAdvanceUI(){if(!S.online||!S.online.cm)return;modal(`<h3>ADVANC
    const reports={};for(const m of rows)reports[m.ti]=(m.team&&m.team.res)||{};
    const W2=withSeed(hash3(L.world.seed,w,99),()=>lgSimWeek(L.world,reports));
    await sbRaw(`/rest/v1/leagues?id=eq.${l.id}`,{method:'PATCH',body:{world:W2,week:W2.week,updated_at:new Date().toISOString()},headers:{Prefer:'return=minimal'}});
-   L.world=W2;lgSync(L);closeModal();renderHub();lgLast=0;lgRefresh(true)}catch(e){onErr(e)}}}catch(e){onErr(e)}}
+   L.world=W2;lgSync(L);notify('week',{league_id:l.id});closeModal();renderHub();lgLast=0;lgRefresh(true)}catch(e){onErr(e)}}}catch(e){onErr(e)}}
 // tap any team anywhere in the hub (standings, schedule, polls, RPI) to open its page
 $('#hBody').addEventListener('click',e=>{const el=e.target.closest('[data-team]');if(el)teamModal(+el.dataset.team)});
 $('#mBody').addEventListener('click',e=>{const el=e.target.closest('tr[data-team]');if(el)teamModal(+el.dataset.team)});
@@ -2719,7 +2820,7 @@ function migrate(){let ch=0;const all=[...S.players,...(S.recruits||[]).map(r=>r
  if(!S.velo2){for(const p of all)if(p.t==='P'&&p.ars&&p.ars.length){const nf=fbVel(p,S.me),d=nf-p.ars[0].v-(p.ars[0].k==='SI'?-1:0);p.ars.forEach(a=>a.v=Math.min(99,a.v+d))}S.velo2=1;ch=1}
  if(ch)save()}
 titleLoop();
-window.__ob={get G(){return G},vt:{parkBG,parkFor,sceneOf,OV,ovr,newGame,TEAMS,newCareer,velBase,roleOf,P,bestPen,penSpot,setRoles},ss:()=>startSteal(),get S(){return S},L:{computeRPI,result,resetLeague,pWin},pm:id=>playerModal(id),gp:(a,b)=>groundPick(a,b),rch:a=>{const dv=[Math.sin(a*Math.PI/180),Math.cos(a*Math.PI/180)];for(const k of IFK)for(let d=40;d<=150;d+=3){const q=[dv[0]*d,dv[1]*d];if(runT(d2(FP(k),q),k)<=(d/88)*GS+.05-.05*GS)return true}return false},gaps:()=>{const pl=G.play||G.lastPlay;if(!pl)return null;const out=[];const T=pl.end||8;let prev=null;for(let t=0;t<=T;t+=.02){const b=ballAt(pl,t);if(prev){const d=Math.hypot(b[0]-prev[0],b[1]-prev[1]);if(d>9){const sg=pl.segs.find(x=>t<=x.b);out.push([+t.toFixed(2),+d.toFixed(1),sg&&sg.k])}}prev=b}for(const r of pl.runners||[]){let pv=null;for(let t=0;t<=T;t+=.02){const v=lerpK(r.k,t);if(pv!=null&&Math.abs(v-pv)>.06)out.push(['runner',r.f,+t.toFixed(2),+(v-pv).toFixed(2)]);pv=v}}for(const sg of pl.segs){if(sg.k==='hold'){const p=lerpK(pl.F[sg.f].path,sg.a+.001),q=ballAt(pl,sg.a-.005);const d=Math.hypot(p[0]-q[0],p[1]-q[1]);if(d>4)out.push(['hold',sg.f,+sg.a.toFixed(2),+d.toFixed(1)])}}return out},sp:(e,a,d)=>startPlay(e,a,d),pk:b=>pickBase(b),dt:u=>doThrow(u),get chk(){const p=G&&G.play;if(!p)return null;return{ev:p.ev,r:p.runners.map(r=>({f:r.f,to:r.to,arr:r.k[r.k.length-1][0],outAt:r.outAt??null})),marks:p.marks.map(m=>[m.x,m.b,+m.t.toFixed(2)]),tc:+p.tc.toFixed(2),end:+p.end.toFixed(2)}},get mode(){return G&&G.mode},get us(){return G&&battingUs()}};
+window.__ob={get G(){return G},vt:{h2hCreate,h2hPlay,lgRefresh,H2H,simAB,parkBG,parkFor,sceneOf,OV,ovr,newGame,TEAMS,newCareer,velBase,roleOf,P,bestPen,penSpot,setRoles},ss:()=>startSteal(),get S(){return S},L:{computeRPI,result,resetLeague,pWin},pm:id=>playerModal(id),gp:(a,b)=>groundPick(a,b),rch:a=>{const dv=[Math.sin(a*Math.PI/180),Math.cos(a*Math.PI/180)];for(const k of IFK)for(let d=40;d<=150;d+=3){const q=[dv[0]*d,dv[1]*d];if(runT(d2(FP(k),q),k)<=(d/88)*GS+.05-.05*GS)return true}return false},gaps:()=>{const pl=G.play||G.lastPlay;if(!pl)return null;const out=[];const T=pl.end||8;let prev=null;for(let t=0;t<=T;t+=.02){const b=ballAt(pl,t);if(prev){const d=Math.hypot(b[0]-prev[0],b[1]-prev[1]);if(d>9){const sg=pl.segs.find(x=>t<=x.b);out.push([+t.toFixed(2),+d.toFixed(1),sg&&sg.k])}}prev=b}for(const r of pl.runners||[]){let pv=null;for(let t=0;t<=T;t+=.02){const v=lerpK(r.k,t);if(pv!=null&&Math.abs(v-pv)>.06)out.push(['runner',r.f,+t.toFixed(2),+(v-pv).toFixed(2)]);pv=v}}for(const sg of pl.segs){if(sg.k==='hold'){const p=lerpK(pl.F[sg.f].path,sg.a+.001),q=ballAt(pl,sg.a-.005);const d=Math.hypot(p[0]-q[0],p[1]-q[1]);if(d>4)out.push(['hold',sg.f,+sg.a.toFixed(2),+d.toFixed(1)])}}return out},sp:(e,a,d)=>startPlay(e,a,d),pk:b=>pickBase(b),dt:u=>doThrow(u),get chk(){const p=G&&G.play;if(!p)return null;return{ev:p.ev,r:p.runners.map(r=>({f:r.f,to:r.to,arr:r.k[r.k.length-1][0],outAt:r.outAt??null})),marks:p.marks.map(m=>[m.x,m.b,+m.t.toFixed(2)]),tc:+p.tc.toFixed(2),end:+p.end.toFixed(2)}},get mode(){return G&&G.mode},get us(){return G&&battingUs()}};
 }
 </script>
 </body></html>

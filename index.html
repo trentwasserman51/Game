@@ -69,6 +69,7 @@ select{width:100%;font:22px 'VT323',monospace;padding:8px 10px;background:#0b0f2
   <p class="dim" id="fTier" style="margin:6px 0"></p>
   <div class="tgrid" id="fTeams"></div>
   <p class="dim">All of Division I baseball, from the SEC to the NEC and SWAC. Stronger conferences mean better rosters and tougher schedules.</p>
+  <div class="row2" style="margin-bottom:8px"><div><label for="fLen" style="margin-top:0">Season length</label><select id="fLen" style="width:100%"><option value="48">48 games · 12 weeks</option><option value="36">36 games · 9 weeks</option><option value="24">24 games · 8 weeks</option></select></div><div><label for="fInn" style="margin-top:0">Innings per game</label><select id="fInn" style="width:100%"><option value="9">9 innings</option><option value="7">7 innings</option><option value="5">5 innings</option></select></div></div>
   <button class="btn tc" id="bStart" style="width:100%" disabled>PICK A TEAM</button>
  </div>
 </div></section>
@@ -328,13 +329,15 @@ function newCareer(ti,oFix){
  S.pO=S.players.filter(p=>p.t==='P').sort((a,b)=>(b.pos==='SP')-(a.pos==='SP')||ovr(b)-ovr(a)).map(p=>p.id);setRoles();S.def={};fixDef();
  mkSched();makePoll(`PRESEASON AP TOP 25 · ${YEAR(S.season)}`);save();
 }
+const seasonWeeks=()=>S.slen===24?8:S.slen===36?9:12;
 function mkSched(){
- // 48 games: every week is a single midweek game, then a 3-game conference series (12 series = 36 conference games)
- const cf=CONFS[S.conf].t.filter(i=>i!==S.me);let series=[];while(series.length<12)series.push(...shuffle([...cf]));series=series.slice(0,12);
+ // 48 games: 12 weeks of a midweek game plus a Fri-Sat-Sun conference series. 36: 9 such weeks. 24: 8 weeks of a midweek game plus a Sat-Sun series.
+ const NW=seasonWeeks(),GD=S.slen===24?[2,3]:[1,2,3];
+ const cf=CONFS[S.conf].t.filter(i=>i!==S.me);let series=[];while(series.length<NW)series.push(...shuffle([...cf]));series=series.slice(0,NW);
  const myS=schoolSt(S.me),others=TEAMS.map((_,i)=>i).filter(i=>TEAMS[i].conf!==S.conf);
  const near=others.filter(i=>{const s2=schoolSt(i);return s2===myS||(NEAR[myS]||[]).includes(s2)});
- const mids=[];while(mids.length<12){const pool=near.length&&R()<.75?near:others,t=pick(pool);if(mids.filter(x=>x===t).length<(near.length<6?2:1))mids.push(t)}
- S.sched=[];for(let w=0;w<12;w++){S.sched.push({t:mids[w],h:R()<.65,c:false,mid:true,w,r:null});const h=w%2===0;for(let g=1;g<=3;g++)S.sched.push({t:series[w],h,c:true,w,g,r:null})}
+ const mids=[];while(mids.length<NW){const pool=near.length&&R()<.75?near:others,t=pick(pool);if(mids.filter(x=>x===t).length<(near.length<6?2:1))mids.push(t)}
+ S.sched=[];for(let w=0;w<NW;w++){S.sched.push({t:mids[w],h:R()<.65,c:false,mid:true,w,r:null});const h=w%2===0;for(const g of GD)S.sched.push({t:series[w],h,c:true,w,g,r:null})}
  resetLeague();mkStars();
 }
 /* ---------- the whole country plays: every team's games, RPI and the AP Top 25 ---------- */
@@ -711,10 +714,11 @@ function newGame(opp,home,post){
  const wkG=S.phase!=='post'&&S.sched&&S.sched[S.week],pv=post&&S.tour?postVenue():null,park=S.mode==='exh'?parkFor(home?S.me:opp.ti,!!S.exOmaha,!!S.exDay):post&&S.tour?parkFor(pv>=0?pv:S.me,pv<0,false):parkFor(home?S.me:opp.ti,false,!!(wkG&&wkG.g===3));
  G={id:++gid,park,lu:S.hO.slice(0,9),dp:{...S.def},inG:new Set(S.hO.slice(0,9)),outG:new Set(),pcs:{},uMe:myUni(home),uOp:oppUni(opp.ti,!home),opp,home,post,inning:1,top:true,sc:{us:0,them:0},hits:{us:0,them:0},outs:0,b:0,s:0,bases:[null,null,null],bi:0,obi:0,sp,pit:sp,pc:0,used:new Set([sp.id]),pl:{},oppL:mkOppL(opp.o),opn:nm(),gs:{},from:S.playFrom,mode:'msg',bunt:false,bat:null,pt:null,play:null,cheer:0,tgt:{x:0,z:ZZ},selK:'FB',lastK:null,live:false,rel:0,swingAt:0};
  G.oppP=genArsenal({pos:'SP',stf:clamp(opp.o+rint(-4,8),35,95),th:R()<.35?'L':'R'},opp.ti);
+ G.inn=S.mode==='exh'?(S.exInn||9):S.online?9:(S.inn||9);
 }
 function creditP(o,r){const x=G.pl[G.pit.id]||(G.pl[G.pit.id]={o:0,r:0});x.o+=o;x.r+=r}
 // save spot: closers in the 9th with a 1-3 run lead, the setup man in the 8th; otherwise keep them for late
-function penSpot(){const lead=G.sc.us-G.sc.them;if(G.inning>=9&&lead>=0&&lead<=3)return'CL';if(G.inning===8&&lead>=0&&lead<=3)return'SU';return''}
+function penSpot(){const lead=G.sc.us-G.sc.them,N=G.inn||9;if(G.inning>=N&&lead>=0&&lead<=3)return'CL';if(G.inning===N-1&&lead>=0&&lead<=3)return'SU';return''}
 function bestPen(){const c0=S.pO.slice(4).map(P).filter(p=>p&&!G.used.has(p.id)),spot=penSpot(),fr=x=>x.filter(p=>enOf(p)>=45);
  if(spot){const want=fr(c0.filter(p=>roleOf(p)===spot)),alt=spot==='SU'?[]:fr(c0.filter(p=>roleOf(p)==='SU'));const w=want.length?want:alt;if(w.length)return w.sort((a,b)=>enOf(b)-enOf(a)||ovr(b)-ovr(a))[0]}
  const keep=G.inning>=8&&G.sc.us>=G.sc.them,mid=c0.filter(p=>!['CL','SU'].includes(roleOf(p))),c=fr(mid).length||!keep?(fr(mid).length?mid:c0):c0,fresh=c.filter(p=>enOf(p)>=45),pool=fresh.length?fresh:c.length?c:S.pO.map(P).filter(p=>!G.used.has(p.id));
@@ -731,7 +735,7 @@ function rec(b,ev,a){
  if(ev==='BB')s.bb++;
  if(a){s.rbi+=a.rbi;g.rbi+=a.rbi}
 }
-function limitRuns(){return(!G.top&&G.inning>=9)?awaySc()-homeSc()+1:Infinity}
+function limitRuns(){return(!G.top&&G.inning>=(G.inn||9))?awaySc()-homeSc()+1:Infinity}
 function halfSim(){
  const lim=limitRuns();
  if(battingUs()){const r=simHalf(()=>{const p=lineup()[G.bi%9];G.bi++;return p},()=>G.opp.o+rint(-3,3),G.opp.o,lim,(b,ev,a)=>rec(b,ev,a));G.sc.us+=r.runs;return r}
@@ -740,11 +744,11 @@ function halfSim(){
 }
 function nextHalf(){
  const h=homeSc(),a=awaySc();
- if(G.top){if(G.inning>=9&&h>a)return true;G.top=false}
- else{if(G.inning>=9&&h!==a)return true;G.top=true;G.inning++;if(G.inning>18)return true}
+ const N=G.inn||9;if(G.top){if(G.inning>=N&&h>a)return true;G.top=false}
+ else{if(G.inning>=N&&h!==a)return true;G.top=true;G.inning++;if(G.inning>N+9)return true}
  return false;
 }
-const walkoff=()=>!G.top&&G.inning>=9&&homeSc()>awaySc();
+const walkoff=()=>!G.top&&G.inning>=(G.inn||9)&&homeSc()>awaySc();
 const goNext=()=>G.h2h?h2hHalfDone(false):nextHalf()?endGame():beginHalf();
 function say(t,sub,ms,fn){
  G.mode='msg';const bn=$('#banner');bn.innerHTML=esc(t)+(sub?`<small>${esc(sub)}</small>`:'');bn.hidden=false;
@@ -2339,6 +2343,7 @@ function hHome(){
   h+=`<div class="card"><h3>OFFSEASON · BEFORE SEASON ${S.season+1}</h3>${S.offMsgs.length?S.offMsgs.map(m=>`<div class="msg">${esc(m)}</div>`).join(''):'<div class="msg">No departures this year.</div>'}
   <p class="dim">Returning players developed based on your facilities. Spend points on recruits and upgrades, then start the new season.</p>
   ${(S.recruits||[]).length?`<div class="msg" style="border-color:var(--acc)">Recruiting is open: ${S.recruits.filter(r=>!r.status).length} players waiting.</div>`:''}
+  ${S.online?'':`<div class="row2" style="margin-bottom:8px"><div><label for="oLen" style="margin-top:0">Next season</label><select id="oLen" style="width:100%">${[48,36,24].map(n=>`<option value="${n}"${(S.slen||48)===n?' selected':''}>${n} games</option>`).join('')}</select></div><div><label for="oInn" style="margin-top:0">Innings</label><select id="oInn" style="width:100%">${[9,7,5].map(n=>`<option value="${n}"${(S.inn||9)===n?' selected':''}>${n} innings</option>`).join('')}</select></div></div>`}
   <div class="row2"><button class="btn alt" id="goRec">RECRUITING</button><button class="btn tc" id="goSeason">START SEASON ${S.season+1}</button></div></div>`;
  }else if(S.online&&((S.phase==='post'&&(!S.postOpp||S.postOpp.pending))||(S.phase==='season'&&!S.sched[S.week]))){h+=lgPostCard()
  }else{
@@ -2369,6 +2374,7 @@ function hHome(){
   if(S.phase==='season'&&S.sched[S.week]&&S.sched[S.week].w>(S.lgWeek??0)){const p=q('#bPlay');if(p){p.disabled=true;q('#bSim').disabled=true;const w=q('#bSimW');if(w)w.disabled=true}}
   lgRefresh(false)}
  if(q('#goRec')){q('#goRec').onclick=()=>{tab='recruit';renderHub()};q('#goSeason').onclick=()=>startSeason()}
+ if(q('#oLen')){q('#oLen').onchange=e=>{S.slen=+e.target.value;save()};q('#oInn').onchange=e=>{S.inn=+e.target.value;save()}}
 }
 function hitLine(p){return p.t==='H'?`${p.pos} · CON ${p.con} POW ${p.pow} SPD ${p.spd}`:`${p.pos} · STF ${p.stf} CTL ${p.ctl} STA ${p.sta}`}
 function hLineup(){
@@ -2472,7 +2478,10 @@ function uniSet(){const D=defUnis(S.col[0]);S.unis=S.unis||D;const U=S.unis;
  return U}
 function myUni(home){const U=uniSet(),wk=S.phase==='season'?S.sched[S.week]:null,day=wk?(wk.mid?'mid':['fri','fri','sat','sun'][wk.g||1]):'fri';
  return U[home?(S.uniDay[day]||'home'):(S.uniRoad||'away')]||U.home}
-const uniWord=u=>(u.text||(()=>{const w=S.school.split(' ');const l=w[w.length-1];return l.length<=10&&!/^(State|Tech|University|College)$/.test(l)?l:S.abbr})());
+const uniWord=u=>u.text||(S.school.length<=18?S.school:S.abbr);
+// the letters for a one-letter chest or the cap: V for Vanderbilt, SB for Stony Brook, WV for West Virginia, UC for UC Irvine
+const uniInit=t=>{const w=String(t).split(/\s+/).filter(x=>x&&!/^(of|the|at|and|&)$/i.test(x));if(!w.length)return'';if(w.length>1&&/^[A-Z]{2,4}$/.test(w[0]))return w[0];return w.slice(0,3).map(x=>x.charAt(0).toUpperCase()).join('')};
+const initSc=n=>n<=1?1:n===2?.72:n===3?.56:.48;
 // fonts for lettering across the chest, and for a single letter on the chest
 const ACROSS_F={script:{f:'Yellowtail',n:'Script',k:230,max:34,r:-8},block:{f:'Graduate',n:'Block',k:150,max:21,r:0},slab:{f:'Alfa Slab One',n:'Slab',k:150,max:21,r:0},athletic:{f:'Racing Sans One',n:'Athletic',k:185,max:26,r:-6}};
 const LETTER_F={block:{f:'Graduate',n:'Block',s:30},olde:{f:'UnifrakturMaguntia',n:'Old English',s:36},slab:{f:'Alfa Slab One',n:'Slab',s:30},script:{f:'Yellowtail',n:'Script',s:38}};
@@ -2493,7 +2502,7 @@ function uniSVG(u,view,w,uid){uniNorm(u);const front=view!=='back',high=u.socks!
  return`<svg width="${w}" height="${Math.round(w*1.6)}" viewBox="0 0 200 320" role="img" aria-label="Uniform ${front?'front':'back'}" style="display:block">
  <defs><clipPath id="c${uid}"><path d="${J}"/></clipPath><clipPath id="p${uid}"><path d="M60 190 L140 190 L144 ${py} L106 ${py} L100 216 L94 ${py} L56 ${py} Z"/></clipPath><path id="a${uid}" d="M60 122 Q100 94 140 122" fill="none"/><path id="b${uid}" d="M66 92 Q100 78 134 92" fill="none"/></defs>
  <path d="M62 40 Q62 6 100 6 Q138 6 138 40 Z" fill="${u.cap}" stroke="#0b0f22" stroke-width="2"/><path d="M100 6 Q118 8 128 40 L138 40 Q138 6 100 6 Z" fill="#000" opacity=".14"/>
- <path d="M56 40 Q100 50 150 40 L152 47 Q100 58 54 47 Z" fill="${u.cap}" stroke="#0b0f22" stroke-width="2"/>${front?`<text x="100" y="${LF.f==='UnifrakturMaguntia'?34:33}" text-anchor="middle" font-family="${LF.f}" font-size="${Math.round(LF.s*.6)}" fill="${capC}">${esc(txt.charAt(0).toUpperCase())}</text>`:''}
+ <path d="M56 40 Q100 50 150 40 L152 47 Q100 58 54 47 Z" fill="${u.cap}" stroke="#0b0f22" stroke-width="2"/>${front?`<text x="100" y="${LF.f==='UnifrakturMaguntia'?34:33}" text-anchor="middle" font-family="${LF.f}" font-size="${(LF.s*.6*initSc(uniInit(txt).length)).toFixed(1)}" fill="${capC}">${esc(uniInit(txt))}</text>`:''}
  <path d="${J}" fill="${jy}" stroke="#0b0f22" stroke-width="2"/>
  ${pins?`<g clip-path="url(#c${uid})" stroke="${pc}" stroke-width="1.2" opacity=".55">${pins}</g>`:''}
  ${u.sty==='band'?`<g clip-path="url(#c${uid})" stroke-width="4"><line x1="37" y1="80" x2="54" y2="104" stroke="${pc}"/><line x1="163" y1="80" x2="146" y2="104" stroke="${pc}"/><line x1="33" y1="85" x2="50" y2="108" stroke="${u.cap}"/><line x1="167" y1="85" x2="150" y2="108" stroke="${u.cap}"/></g>`:''}
@@ -2502,7 +2511,7 @@ function uniSVG(u,view,w,uid){uniNorm(u);const front=view!=='back',high=u.socks!
  <path d="M100 56 L134 56 L172 88 L156 110 L140 98 L140 182 L100 182 Z" fill="#000" opacity=".07"/>
  ${front&&word==='across'?`<text x="100" y="116" text-anchor="middle" font-family="${AF.f}" font-size="${ws.toFixed(1)}" fill="${tr}" stroke="${ol}" stroke-width=".8" transform="rotate(${AF.r} 100 112)">${esc(shown)}</text>`:''}
  ${front&&word==='arched'?`<text font-family="${AF.f}" font-size="${wa.toFixed(1)}" fill="${tr}" stroke="${ol}" stroke-width=".6"><textPath href="#a${uid}" startOffset="50%" text-anchor="middle">${esc(AF.f==='Yellowtail'?txt:txt.toUpperCase())}</textPath></text>`:''}
- ${front&&word==='letter'?`<text x="122" y="${LF.f==='Yellowtail'?108:104}" text-anchor="middle" font-family="${LF.f}" font-size="${LF.s}" fill="${tr}" stroke="${ol}" stroke-width="1">${esc(txt.charAt(0).toUpperCase())}</text>`:''}
+ ${front&&word==='letter'?`<text x="122" y="${LF.f==='Yellowtail'?108:104}" text-anchor="middle" font-family="${LF.f}" font-size="${(LF.s*initSc(uniInit(txt).length)).toFixed(1)}" fill="${tr}" stroke="${ol}" stroke-width="1">${esc(uniInit(txt))}</text>`:''}
  ${front&&word!=='letter'&&AF.f!=='Yellowtail'?`<text x="76" y="158" text-anchor="middle" font-family="Graduate" font-size="17" fill="${nc}" stroke="${on}" stroke-width=".5">${num}</text>`:''}
  ${!front?`${u.noName?'':`<text font-family="Graduate" font-size="11" fill="${tr}"><textPath href="#b${uid}" startOffset="50%" text-anchor="middle">${esc(nm)}</textPath></text>`}<text x="100" y="156" text-anchor="middle" font-family="Graduate" font-size="54" fill="${nc}" stroke="${on}" stroke-width="1">${num}</text>`:''}
  <rect x="60" y="182" width="80" height="8" fill="${bc}" stroke="#0b0f22" stroke-width="1.5"/>
@@ -2523,12 +2532,12 @@ function hUnis(){const U=uniSet();if(!U[uniK])uniK='home';const u=uniNorm(U[uniK
  const colors=`${tgRow}<h3 style="margin:0 0 6px;font-size:9px">${tg.find(t=>t[0]===field)[1].toUpperCase()} COLOR · SCHOOL COLORS</h3>
   <div style="${grid(school.length)};gap:6px;margin-bottom:6px">${school.map(c=>`<button data-c="${c}" aria-label="${cname(c)}" style="background:${c};height:46px;border:3px solid ${cur===c?'#ffd23f':'#000'};${cur===c?'box-shadow:0 0 0 2px #000;':''}color:${lum(c)>.5?'#10142b':'#fff'};font:17px 'VT323',monospace">${cname(c)}${cur===c?' ✓':''}</button>`).join('')}</div>
   <div style="${grid(8)}">${more.map(c=>`<button data-c="${c}" aria-label="Color ${c}" style="background:${c};height:30px;border:${cur===c?'3px solid #ffd23f':'2px solid #000'}"></button>`).join('')}</div>`;
- const wd=uniWord(u),L1=esc(wd.charAt(0).toUpperCase()),smp=esc(wd.slice(0,6));
- const fonts=u.word==='letter'?`<h3 style="margin:12px 0 6px;font-size:9px">LETTER FONT</h3><div style="${grid(4)}">${Object.entries(LETTER_F).map(([k,F])=>pb(u.lfont===k,`data-lf="${k}" aria-label="${F.n}"`,L1,`font:26px '${F.f}',serif;padding:2px;line-height:1.2`)).join('')}</div>`
+ const wd=uniWord(u),L1=esc(uniInit(wd)),smp=esc(wd.slice(0,6));
+ const fonts=u.word==='letter'?`<h3 style="margin:12px 0 6px;font-size:9px">LETTER FONT</h3><div style="${grid(4)}">${Object.entries(LETTER_F).map(([k,F])=>pb(u.lfont===k,`data-lf="${k}" aria-label="${F.n}"`,L1,`font:${Math.round(26*initSc(uniInit(wd).length))}px '${F.f}',serif;padding:2px;line-height:1.2;min-height:44px`)).join('')}</div>`
   :`<h3 style="margin:12px 0 6px;font-size:9px">FONT</h3><div style="${grid(2)}">${Object.entries(ACROSS_F).map(([k,F])=>pb(u.font===k,`data-f="${k}" aria-label="${F.n}"`,F.f==='Yellowtail'?smp:smp.toUpperCase(),`font:${F.f==='Yellowtail'?22:15}px '${F.f}',serif;padding:7px 2px;overflow:hidden;white-space:nowrap`)).join('')}</div>`;
  const extra=uniPart==='jersey'?`<h3 style="margin:12px 0 6px;font-size:9px">TRIM</h3><div style="${grid(4)}">${[['solid','NONE'],['piping','PIPING'],['pin','PINS'],['band','BANDS']].map(([k,l])=>pb(u.sty===k,`data-s="${k}"`,l)).join('')}</div>
-  <h3 style="margin:12px 0 6px;font-size:9px">CHEST</h3><div style="${grid(3)}">${pb(u.word==='across','data-w="across"','ACROSS')}${pb(u.word==='arched','data-w="arched"','ARCHED')}${pb(u.word==='letter','data-w="letter"','1 LETTER')}</div>
-  ${fonts}<label for="uTxt">Chest lettering</label><input id="uTxt" maxlength="12" value="${esc(wd)}" style="width:100%;box-sizing:border-box">`
+  <h3 style="margin:12px 0 6px;font-size:9px">CHEST</h3><div style="${grid(3)}">${pb(u.word==='across','data-w="across"','ACROSS')}${pb(u.word==='arched','data-w="arched"','ARCHED')}${pb(u.word==='letter','data-w="letter"',uniInit(wd).length>1?'LETTERS':'1 LETTER')}</div>
+  ${fonts}<label for="uTxt">Chest lettering</label><input id="uTxt" maxlength="20" value="${esc(wd)}" style="width:100%;box-sizing:border-box">`
   :uniPart==='pants'?`<h3 style="margin:12px 0 6px;font-size:9px">PANTS STYLE</h3><div style="${grid(3)}">${[['solid','PLAIN'],['piping','PIPING'],['pin','PINS']].map(([k,l])=>pb(pantSty(u)===k,`data-ps="${k}"`,l)).join('')}</div><h3 style="margin:12px 0 6px;font-size:9px">LEGS</h3><div style="${grid(2)}">${pb(u.socks!=='long','data-l="high"','HIGH SOCKS')}${pb(u.socks==='long','data-l="long"','LONG PANTS')}</div>`
   :uniPart==='letters'?`<h3 style="margin:12px 0 6px;font-size:9px">NAME ON BACK</h3><div style="${grid(2)}">${pb(!u.noName,'data-n="0"','NAME')}${pb(!!u.noName,'data-n="1"','NO NAME')}</div>`:'';
  const sel=(id,cur,opts)=>`<select id="${id}" style="width:100%">${opts.map(([k,l])=>`<option value="${k}"${cur===k?' selected':''}>${l}</option>`).join('')}</select>`,homeOpts=[['home','Home'],['alt1','Alt 1'],['alt2','Alt 2'],['alt3','Alt 3']];
@@ -2710,7 +2719,7 @@ function renderTeams(){
 }
 $('#fConf').onchange=renderTeams;
 $('#bNew').onclick=()=>{$('#newForm').hidden=false;renderTeams()};
-$('#bStart').onclick=()=>{if(pickT==null)return;S=null;newCareer(pickT);tab='home';showHub()};
+$('#bStart').onclick=()=>{if(pickT==null)return;S=null;newCareer(pickT);S.slen=+$('#fLen').value||48;S.inn=+$('#fInn').value||9;if(S.slen!==48)mkSched();save();tab='home';showHub()};
 $('#bSwitch').onclick=toTitle;
 /* ---------- Omaha mode: skip the season, start in the field of 64 ---------- */
 let OM=null;
@@ -2759,7 +2768,7 @@ function exMenu(){if(G)G=null;modal(`<h3>EXHIBITION</h3><p style="margin-top:0">
  <button class="btn alt" id="mOk" style="width:100%;margin-top:12px">CANCEL</button>`,()=>{});
  $('#exCpu').onclick=()=>exSetup();$('#exFr').onclick=()=>{if(!onCfg())return onlineHome();if(!ON.sess)return onlineAuth();exOnline()}}
 // ---- against the computer ----
-function exSetup(){EX={seed:rint(1,1e9),me:null,opp:null,home:true,day:false,omaha:false};EX.rat=exRat(EX.seed);exPick('me')}
+function exSetup(){EX={seed:rint(1,1e9),me:null,opp:null,home:true,day:false,omaha:false,inn:9};EX.rat=exRat(EX.seed);exPick('me')}
 function exPick(which){const pk=teamPicker(which==='opp'?[{ti:EX.me,coach:'you'}]:[],ti=>{EX[which]=ti;which==='me'?exPick('opp'):exOpts()});
  modal(`<h3>EXHIBITION · ${which==='me'?'1 · YOUR TEAM':'2 · OPPONENT'}</h3>${pk.html}<button class="btn alt" id="mOk" style="width:100%;margin-top:8px">CANCEL</button>`,()=>{});pk.wire()}
 function exOpts(){const a=TEAMS[EX.me],b=TEAMS[EX.opp],ov=ti=>dispOvr(EX.rat[ti]);
@@ -2767,11 +2776,12 @@ function exOpts(){const a=TEAMS[EX.me],b=TEAMS[EX.opp],ov=ti=>dispOvr(EX.rat[ti]
   <div>${abBox(a.a,a.c,true)}<div>${esc(a.n)}</div><div class="dim">OVR ${ov(EX.me)}</div></div><div class="px" style="font-size:10px">${EX.home?'VS':'AT'}</div><div>${abBox(b.a,b.c,true)}<div>${esc(b.n)}</div><div class="dim">OVR ${ov(EX.opp)}</div></div></div>
   <label>You are</label>${exSeg('home',[[1,'HOME'],[0,'AWAY']],EX.home?1:0)}<label>Ballpark</label>${exSeg('omaha',[[0,'HOME TEAM\'S PARK'],[1,'OMAHA']],EX.omaha?1:0)}
   ${EX.omaha?'<p class="dim" style="margin:0 0 6px">Omaha games are played under the lights.</p>':`<label>Time</label>${exSeg('day',[[0,'NIGHT'],[1,'DAY']],EX.day?1:0)}`}
+  <label>Innings</label>${exSeg('inn',[[5,'5'],[7,'7'],[9,'9']],EX.inn)}
   <label>Team strength</label>${exSeg('even',[[0,'REAL'],[1,'EVEN']],EX.even?1:0)}
   <button class="btn tc" id="exGo" style="width:100%;margin-top:8px">PLAY BALL</button><div class="row2" style="margin-top:8px"><button class="btn alt" id="exChg">CHANGE TEAMS</button><button class="btn alt" id="mOk">CANCEL</button></div>`,()=>{});
- $('#mBody').querySelectorAll('[data-ex]').forEach(sg=>sg.querySelectorAll('button').forEach(bt=>bt.onclick=()=>{const k=sg.dataset.ex,v=bt.dataset.v==='1';EX[k]=v;if(k==='even'){EX.rat=exRat(EX.seed);if(v){const m=Math.round((EX.rat[EX.me]+EX.rat[EX.opp])/2);EX.rat[EX.me]=EX.rat[EX.opp]=m}}exOpts()}));
+ $('#mBody').querySelectorAll('[data-ex]').forEach(sg=>sg.querySelectorAll('button').forEach(bt=>bt.onclick=()=>{const k=sg.dataset.ex,v=k==='inn'?+bt.dataset.v:bt.dataset.v==='1';EX[k]=v;if(k==='even'){EX.rat=exRat(EX.seed);if(v){const m=Math.round((EX.rat[EX.me]+EX.rat[EX.opp])/2);EX.rat[EX.me]=EX.rat[EX.opp]=m}}exOpts()}));
  $('#exGo').onclick=()=>{closeModal();exStart()};$('#exChg').onclick=()=>exPick('me')}
-function exStart(){const c=EX;S=null;exBuilding=true;try{withSeed(c.seed,()=>newCareer(c.me,c.even?c.rat[c.me]:null))}finally{exBuilding=false}S.mode='exh';S.phase='exh';S.rat=c.rat.slice();S.sched=[];S.week=0;S.exDay=c.day;S.exOmaha=c.omaha;
+function exStart(){const c=EX;S=null;exBuilding=true;try{withSeed(c.seed,()=>newCareer(c.me,c.even?c.rat[c.me]:null))}finally{exBuilding=false}S.mode='exh';S.phase='exh';S.rat=c.rat.slice();S.sched=[];S.week=0;S.exDay=c.day;S.exOmaha=c.omaha;S.exInn=c.inn||9;
  const t=TEAMS[c.opp];applyColors();newGame({n:t.n,a:t.a,c:t.c,o:S.rat[c.opp],ti:c.opp},c.home,false);BG=null;show('#game');hud();beginHalf();if(!raf)raf=requestAnimationFrame(loop)}
 function exEnd(){G.mode='over';gClear(G.tm);TIMERS.length=0;$('#banner').hidden=true;const win=G.sc.us>G.sc.them;
  let pog=null,best=-1;for(const id in G.gs){const g=G.gs[id],v=g.h+g.hr*2+g.rbi;if(v>best){best=v;pog={p:P(+id),g}}}
@@ -2787,12 +2797,12 @@ async function exOnline(){modal(`<h3>EXHIBITION · ONLINE</h3><p class="dim" id=
   <div class="card" style="margin-top:10px"><h3>YOUR EXHIBITIONS</h3>${ls.length?ls.slice(0,8).map(l=>`<button class="li" data-ex="${l.id}"><span class="k">${abBox(TEAMS[l.myTi].a,TEAMS[l.myTi].c)}</span><span class="n">${esc(l.name)}<span class="sub">Code ${l.code}</span></span></button>`).join(''):'<p class="dim">None yet.</p>'}</div>
   <p id="onMsg" class="dim"></p><button class="btn alt" id="mOk" style="width:100%">CLOSE</button>`,()=>{});
   $('#exNewF').onclick=()=>exCreate();$('#exJoin').onclick=()=>exJoin();$('#mBody').querySelectorAll('[data-ex]').forEach(b=>b.onclick=()=>exLobby(b.dataset.ex))}catch(e){onErr(e)}}
-function exCreate(o){o=o||{home:true,day:false,omaha:false};const pk=teamPicker([],ti=>go(ti));
- modal(`<h3>CHALLENGE A FRIEND</h3><label>You are</label>${exSeg('home',[[1,'HOME'],[0,'AWAY']],o.home?1:0)}<label>Ballpark</label>${exSeg('omaha',[[0,'HOME TEAM\'S PARK'],[1,'OMAHA']],o.omaha?1:0)}${o.omaha?'':`<label>Time</label>${exSeg('day',[[0,'NIGHT'],[1,'DAY']],o.day?1:0)}`}
+function exCreate(o){o=o||{home:true,day:false,omaha:false,inn:9};const pk=teamPicker([],ti=>go(ti));
+ modal(`<h3>CHALLENGE A FRIEND</h3><label>You are</label>${exSeg('home',[[1,'HOME'],[0,'AWAY']],o.home?1:0)}<label>Ballpark</label>${exSeg('omaha',[[0,'HOME TEAM\'S PARK'],[1,'OMAHA']],o.omaha?1:0)}${o.omaha?'':`<label>Time</label>${exSeg('day',[[0,'NIGHT'],[1,'DAY']],o.day?1:0)}`}<label>Innings</label>${exSeg('inn',[[5,'5'],[7,'7'],[9,'9']],o.inn)}
  <h3 style="margin-top:10px">PICK YOUR SCHOOL</h3>${pk.html}<p id="onMsg" class="dim"></p><button class="btn alt" id="mOk" style="width:100%">CANCEL</button>`,()=>{});pk.wire();
- $('#mBody').querySelectorAll('[data-ex]').forEach(sg=>sg.querySelectorAll('button').forEach(bt=>bt.onclick=()=>{o[sg.dataset.ex]=bt.dataset.v==='1';exCreate(o)}));
+ $('#mBody').querySelectorAll('[data-ex]').forEach(sg=>sg.querySelectorAll('button').forEach(bt=>bt.onclick=()=>{o[sg.dataset.ex]=sg.dataset.ex==='inn'?+bt.dataset.v:bt.dataset.v==='1';exCreate(o)}));
  async function go(ti){onBusy('Setting it up…');try{const l0=await rpc('create_league',{p_name:EXN+ON.me.coach,p_ti:ti,p_coach:ON.me.coach}),l=Array.isArray(l0)?l0[0]:l0;
-  await sbRaw(`/rest/v1/leagues?id=eq.${l.id}`,{method:'PATCH',body:{world:{exh:1,seed:rint(1,1e9),home:o.home,day:o.day,omaha:o.omaha}},headers:{Prefer:'return=minimal'}});exLobby(l.id)}catch(e){onErr(e)}}}
+  await sbRaw(`/rest/v1/leagues?id=eq.${l.id}`,{method:'PATCH',body:{world:{exh:1,seed:rint(1,1e9),home:o.home,day:o.day,omaha:o.omaha,inn:o.inn}},headers:{Prefer:'return=minimal'}});exLobby(l.id)}catch(e){onErr(e)}}}
 function exJoin(){modal(`<h3>JOIN AN EXHIBITION</h3><label for="lgCode">Code</label><input id="lgCode" maxlength="6" style="text-transform:uppercase;letter-spacing:4px" placeholder="ABC123"><p id="onMsg" class="dim"></p><button class="btn" id="lgFind" style="width:100%">FIND IT</button><button class="btn alt" id="mOk" style="width:100%;margin-top:8px">CANCEL</button>`,()=>{});
  $('#lgFind').onclick=async()=>{const code=$('#lgCode').value.trim().toUpperCase();if(code.length<4)return onErr({message:'Enter the code your friend sent you.'});onBusy('Looking…');
   try{const taken=await rpc('league_taken',{p_code:code})||[];if(!taken.length)throw new Error('Nothing found with that code');if(taken.length>=2)throw new Error('That exhibition already has two coaches.');
@@ -2800,32 +2810,34 @@ function exJoin(){modal(`<h3>JOIN AN EXHIBITION</h3><label for="lgCode">Code</la
    modal(`<h3>PICK YOUR SCHOOL</h3>${pk.html}<p id="onMsg" class="dim"></p><button class="btn alt" id="mOk" style="width:100%">CANCEL</button>`,()=>{});pk.wire()}catch(e){onErr(e)}}}
 // your team for this exhibition, built the same way on every phone from the room's seed
 function exCareer(l,ti){const W=l.world||{},me=ON.sess.user.id;if(S&&S.mode==='exh'&&S.online&&S.online.lid===l.id&&S.me===ti)return;
- S=null;exBuilding=true;try{withSeed(W.seed||7,()=>newCareer(ti))}finally{exBuilding=false}S.mode='exh';S.phase='exh';S.sched=[];S.week=0;S.exDay=!!W.day;S.exOmaha=!!W.omaha;S.online={lid:l.id,code:l.code,name:l.name,cm:l.commish===me,exh:1};applyColors()}
+ S=null;exBuilding=true;try{withSeed(W.seed||7,()=>newCareer(ti))}finally{exBuilding=false}S.mode='exh';S.phase='exh';S.sched=[];S.week=0;S.exDay=!!W.day;S.exOmaha=!!W.omaha;S.exInn=W.inn||9;S.online={lid:l.id,code:l.code,name:l.name,cm:l.commish===me,exh:1};applyColors()}
 function exLobby(id){clearInterval(exPoll);let sig='';
  const draw=async()=>{try{const me=ON.sess.user.id,l=(await sbRaw(`/rest/v1/leagues?select=*&id=eq.${id}`)||[])[0];if(!l)throw new Error('Exhibition not found');
   const ms=await sbRaw(`/rest/v1/league_members?select=user_id,coach,ti,team&league_id=eq.${id}&order=joined_at`)||[],mine=ms.find(m=>m.user_id===me),fr=ms.find(m=>m.user_id!==me),W=l.world||{};
   if(!mine)throw new Error('You are not in this exhibition.');exCareer(l,mine.ti);
   if(!(mine.team&&mine.team.snap)){await sbRaw(`/rest/v1/league_members?league_id=eq.${id}&user_id=eq.${me}`,{method:'PATCH',body:{team:{season:1,snap:lgSnap()}},headers:{Prefer:'return=minimal'}});mine.team={snap:1}}
   let gs=await sbRaw(`/rest/v1/games?select=*&league_id=eq.${id}&order=week.desc`)||[],g=gs[0];
-  let exErr='';const mkGame=async()=>{const hm=l.commish===me?W.home!==false:W.home===false,init={inn:1,top:true,sc:{h:0,a:0},bi:{h:0,a:0},line:{h:[],a:[]},pit:{h:{},a:{}},box:{h:{pit:{},bat:{}},a:{pit:{},bat:{}}},last:'',final:null};
+  let exErr='';const mkGame=async()=>{const hm=l.commish===me?W.home!==false:W.home===false,init={n:W.inn||9,inn:1,top:true,sc:{h:0,a:0},bi:{h:0,a:0},line:{h:[],a:[]},pit:{h:{},a:{}},box:{h:{pit:{},bat:{}},a:{pit:{},bat:{}}},last:'',final:null};
    try{const r=await sbRaw('/rest/v1/games',{method:'POST',body:{league_id:id,season:l.season||1,week:9001,home:hm?me:fr.user_id,away:hm?fr.user_id:me,home_ti:hm?mine.ti:fr.ti,away_ti:hm?fr.ti:mine.ti,state:init,turn:hm?fr.user_id:me,status:'live'},headers:{Prefer:'return=representation'}});
     g=r&&r[0];if(g&&g.turn!==me)notify('turn',{game_id:g.id});if(!g)gs=await sbRaw(`/rest/v1/games?select=*&league_id=eq.${id}&order=week.desc`)||[],g=gs[0]}catch(e){exErr=e.message||String(e);gs=await sbRaw(`/rest/v1/games?select=*&league_id=eq.${id}&order=week.desc`).catch(()=>[])||[];g=gs[0]}};
   if(!g&&fr&&l.commish===me)await mkGame();
   H2H.rows=g?[g]:[];H2H.snap={};H2H.coach={};H2H.hum={};for(const m of ms){H2H.coach[m.ti]=m.coach;H2H.hum[m.ti]=m.user_id;if(m.team&&m.team.snap&&m.team.snap.hit)H2H.snap[m.ti]=m.team.snap}
   const ns=JSON.stringify([ms.length,exErr,g&&[g.id,g.turn,g.status,g.state&&g.state.sc]]);if(ns===sig&&$('#exBox'))return;sig=ns;
-  const st=g&&g.state,ln=s=>[0,1,2,3,4,5,6,7,8].map(i=>s[i]!=null?s[i]:'').map(x=>`<td>${x}</td>`).join(''),A=g?TEAMS[g.away_ti]:null,H=g?TEAMS[g.home_ti]:null;
+  const st=g&&g.state,NI=st?Math.max(st.n||9,st.line.a.length,st.line.h.length):9,ln=s=>Array.from({length:NI},(_,i)=>s[i]!=null?s[i]:'').map(x=>`<td>${x}</td>`).join(''),A=g?TEAMS[g.away_ti]:null,H=g?TEAMS[g.home_ti]:null;
   const body=!fr?`<div class="card" style="text-align:center"><div class="dim">Text this code to your friend</div><div style="font:22px 'Press Start 2P',monospace;letter-spacing:6px;color:var(--acc);margin:8px 0">${l.code}</div><button class="btn alt sm" id="exCopy">COPY INVITE</button></div><p class="dim">Waiting for your friend to join…</p>`
    :!g?`<p class="dim">${esc(fr.coach)} joined with ${esc(TEAMS[fr.ti].n)}.</p>${exErr?`<p style="color:#ff6b5a">Couldn't start the game: ${esc(exErr)}</p>`:''}<button class="btn tc" id="exStartG" style="width:100%">START THE GAME</button>`
-   :`<div class="card"><table><thead><tr><th></th>${[1,2,3,4,5,6,7,8,9].map(i=>`<th>${i}</th>`).join('')}<th>R</th></tr></thead><tbody><tr><td>${esc(A.a)}</td>${ln(st.line.a)}<td><b>${st.sc.a}</b></td></tr><tr><td>${esc(H.a)}</td>${ln(st.line.h)}<td><b>${st.sc.h}</b></td></tr></tbody></table>
-     <p class="dim" style="margin-bottom:0">${st.final?`Final${g.week>9001?` · game ${g.week-9000}`:''}`:esc(h2hDesc(st))}${S.exOmaha?' · in Omaha':''}${S.exDay?' · day game':' · night game'}</p></div>
+   :`<div class="card"><table><thead><tr><th></th>${Array.from({length:NI},(_,i)=>`<th>${i+1}</th>`).join('')}<th>R</th></tr></thead><tbody><tr><td>${esc(A.a)}</td>${ln(st.line.a)}<td><b>${st.sc.a}</b></td></tr><tr><td>${esc(H.a)}</td>${ln(st.line.h)}<td><b>${st.sc.h}</b></td></tr></tbody></table>
+     <p class="dim" style="margin-bottom:0">${st.final?`Final${g.week>9001?` · game ${g.week-9000}`:''}`:esc(h2hDesc(st))} · ${st.n||9} innings${S.exOmaha?' · in Omaha':''}${S.exDay?' · day game':' · night game'}</p></div>
      ${g.status==='final'?`<p>${(st.final.h>st.final.a)===(g.home===me)?'You win!':'Tough loss.'}</p><button class="btn tc" id="exRe" style="width:100%">REMATCH (SWAP HOME)</button>`:g.turn===me?`<button class="btn tc" id="exBat" style="width:100%">YOUR TURN · PLAY YOUR HALF</button>`:`<p class="dim">Waiting on ${esc(fr.coach)} to bat. You'll get an alert when it's your turn.</p>`}`;
-  modal(`<div id="exBox"><h3>EXHIBITION${fr?` · ${esc(TEAMS[mine.ti].a)} VS ${esc(TEAMS[fr.ti].a)}`:''}</h3>${body}<p id="onMsg" class="dim"></p><div class="row2"><button class="btn alt" id="exHide">HIDE</button><button class="btn alt" id="exBack">BACK</button></div></div>`,()=>clearInterval(exPoll));
+  modal(`<div id="exBox"><h3>EXHIBITION${fr?` · ${esc(TEAMS[mine.ti].a)} VS ${esc(TEAMS[fr.ti].a)}`:''}</h3>${body}<p id="onMsg" class="dim"></p><div class="row2"><button class="danger" id="exHide">DELETE</button><button class="btn alt" id="exBack">BACK</button></div></div>`,()=>clearInterval(exPoll));
   $('#exBack').onclick=()=>{clearInterval(exPoll);exOnline()};
-  $('#exHide').onclick=()=>{try{const h=exHidden();h.push(id);localStorage.setItem('omaha-bound-exh-hidden',JSON.stringify(h))}catch(e){}clearInterval(exPoll);exOnline()};
+  $('#exHide').onclick=async ev=>{const b=ev.currentTarget;if(b.dataset.arm!=='1'){b.dataset.arm='1';b.textContent='TAP AGAIN TO DELETE';return}
+   try{const h=exHidden();h.push(id);localStorage.setItem('omaha-bound-exh-hidden',JSON.stringify(h))}catch(e){}clearInterval(exPoll);
+   await sbRaw(`/rest/v1/league_members?league_id=eq.${id}&user_id=eq.${me}`,{method:'DELETE',headers:{Prefer:'return=minimal'}}).catch(()=>{});exOnline()};
   const cp=$('#exCopy');if(cp)cp.onclick=async()=>{const t=`Play me in Omaha Bound! Open the game, tap EXHIBITION, then VS A FRIEND, JOIN WITH CODE and enter ${l.code}`;try{await navigator.clipboard.writeText(t);onBusy('Invite copied. Paste it in a text.')}catch(e){onBusy(t)}};
   const bt=$('#exBat');if(bt)bt.onclick=()=>{clearInterval(exPoll);closeModal();h2hPlay(g)};
   const sg=$('#exStartG');if(sg)sg.onclick=async()=>{onBusy('Starting…');await mkGame();if(exErr)onErr({message:exErr});sig='';draw()};
-  const re=$('#exRe');if(re)re.onclick=async()=>{onBusy('Setting up the rematch…');const init={inn:1,top:true,sc:{h:0,a:0},bi:{h:0,a:0},line:{h:[],a:[]},pit:{h:{},a:{}},box:{h:{pit:{},bat:{}},a:{pit:{},bat:{}}},last:'',final:null};
+  const re=$('#exRe');if(re)re.onclick=async()=>{onBusy('Setting up the rematch…');const init={n:W.inn||9,inn:1,top:true,sc:{h:0,a:0},bi:{h:0,a:0},line:{h:[],a:[]},pit:{h:{},a:{}},box:{h:{pit:{},bat:{}},a:{pit:{},bat:{}}},last:'',final:null};
    try{const r=await sbRaw('/rest/v1/games',{method:'POST',body:{league_id:id,season:1,week:g.week+1,home:g.away,away:g.home,home_ti:g.away_ti,away_ti:g.home_ti,state:init,turn:g.home,status:'live'},headers:{Prefer:'return=representation'}});const n=r&&r[0];if(n&&n.turn!==me)notify('turn',{game_id:n.id});sig='';draw()}catch(e){onErr(e)}}}
  catch(e){modal(`<h3>EXHIBITION</h3><p id="onMsg" class="dim"></p><button class="btn alt" id="mOk" style="width:100%">BACK</button>`,()=>exOnline());onErr(e)}};
  draw();exPoll=setInterval(()=>{if($('#modal').hidden||!$('#exBox')){clearInterval(exPoll);return}draw()},8000)}
@@ -2977,7 +2989,7 @@ function h2hPitcher(st,os,snap,g,myLead){const Pp=snap.pit,cur=st.pit[os];
  if(!cur.id){const sp=Pp.slice(0,4)[g===0?3:g-1]||Pp[0];Object.assign(cur,{id:sp.id,pc:0,r:0,used:[sp.id]})}
  let p=Pp.find(x=>x.id===cur.id)||Pp[0];const lead=-myLead;
  if(cur.pc>50+p.sta*.55||cur.r>=5){const av=Pp.filter((x,i)=>i>=4&&!cur.used.includes(x.id));
-  let n=st.inn>=9&&lead>=1&&lead<=3?av.find(x=>x.role==='CL'):st.inn===8&&lead>=0&&lead<=3?av.find(x=>x.role==='SU'):av.find(x=>!['CL','SU'].includes(x.role));n=n||av[0];
+  let n=st.inn>=(st.n||9)&&lead>=1&&lead<=3?av.find(x=>x.role==='CL'):st.inn===(st.n||9)-1&&lead>=0&&lead<=3?av.find(x=>x.role==='SU'):av.find(x=>!['CL','SU'].includes(x.role));n=n||av[0];
   if(n){Object.assign(cur,{id:n.id,pc:0,r:0});cur.used.push(n.id);p=n}}
  return{...p,ars:p.ars&&p.ars.length?p.ars:genArsenal({pos:p.pos,stf:p.stf,th:p.th}).ars,opp:true}}
 function h2hPlay(row){if(!row)return;const me=ON.sess.user.id;if(row.turn!==me)return S.mode==='exh'?exLobby(S.online.lid):renderHub();
@@ -2985,7 +2997,7 @@ function h2hPlay(row){if(!row)return;const me=ON.sess.user.id;if(row.turn!==me)r
  const w=Math.floor(row.week/10),g=row.week%10;
  if(S.hO.length<9)return modal('<h3>NEED 9 HITTERS</h3><button class="btn" id="mOk">OK</button>',()=>{});
  newGame({n:TEAMS[oti].n,a:TEAMS[oti].a,c:TEAMS[oti].c,o:S.rat[oti],ti:oti},side==='h',false);
- G.h2h={row,st,side,os,oti,pa:0,h:0,bb:0,k:0};G.from=1;G.inning=st.inn;G.top=st.top;G.sc.us=st.sc[side];G.sc.them=st.sc[os];G.bi=st.bi[side]||0;
+ G.h2h={row,st,side,os,oti,pa:0,h:0,bb:0,k:0};G.from=1;G.inn=st.n||9;G.inning=st.inn;G.top=st.top;G.sc.us=st.sc[side];G.sc.them=st.sc[os];G.bi=st.bi[side]||0;
  if(snap){G.oppL=snap.hit.map(p=>({...p,opp:true}));G.oppP=h2hPitcher(st,os,snap,g,st.sc[side]-st.sc[os]);G.opn=G.oppP.n}
  G.h2h.pid=st.pit[os].id;
  BG=null;show('#game');hud();beginHalf();if(!raf)raf=requestAnimationFrame(loop)}

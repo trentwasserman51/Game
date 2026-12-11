@@ -5,7 +5,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png"><link rel="icon" type="image/png" href="icon-192.png"><link rel="manifest" href="manifest.webmanifest">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Omaha Bound"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#10142b">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&family=Graduate&family=Yellowtail&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&family=Graduate&family=Yellowtail&family=Alfa+Slab+One&family=Racing+Sans+One&family=UnifrakturMaguntia&display=swap" rel="stylesheet">
 <style>
 /* VOICE: 16-bit arcade baseball under the lights
    IDEA: a broadcast-angle pixel ballpark you bat AND pitch in, wrapped in a college program manager
@@ -1419,7 +1419,7 @@ const UNI_STY=[['solid','SOLID'],['piping','PIPING'],['pin','PINSTRIPES']];
 const UNI_PAL=['#f2f0e8','#e8e2cf','#b8bcc8','#8a8f9c','#3d4250','#111111','#0b1f4b','#1f4fbf','#4b9cd3','#0c6e3d','#1b7a3e','#7a0019','#c8102e','#f26b1d','#ffc72c','#4f2d7f','#6b3d1f','#cfb87c'];
 function oppUni(ti,home){const t=TEAMS[ti]||{c:'#2a6fdb'},u=defUnis(t.c)[home?'home':'away'];if(ti%5===1)u.sty='pin';else if(ti%7===2)u.sty='solid';return u}
 const pantSty=u=>u.pantSty||(u.sty==='pin'?'pin':u.sty==='piping'?'piping':'solid');
-const uOpt=(u,extra)=>({team:u.cap,uni:u.jersey,pants:u.pants,trim:u.trim,sty:u.sty,psty:pantSty(u),...extra});
+const uOpt=(u,extra)=>({team:u.cap,uni:u.jersey,pants:u.pants,trim:u.pipe||u.trim,sty:u.sty,psty:pantSty(u),...extra});
 const darker=h=>{const c=pc(h)[1];return'#'+c.map(v=>v.toString(16).padStart(2,'0')).join('')};
 /* ---- chibi players for the field view ---- */
 function chibi(c,X,Y,o){
@@ -2456,59 +2456,76 @@ function hStats(){
 /* ---------- uniforms: home, away and three alternates, drawn flat and big so every detail shows ---------- */
 const UNI_KEYS=[['home','HOME'],['away','AWAY'],['alt1','ALT 1'],['alt2','ALT 2'],['alt3','ALT 3']];
 function defUnis(c){const d=lum(c)>.75?'#1b1b3a':c,o=trimOf(c),dk=lum(c)<.12?'#3d4250':'#111111';return{
- home:{sty:'piping',jersey:'#f2f0e8',pants:'#f2f0e8',cap:d,trim:d,word:'script',socks:'high'},
- away:{sty:'piping',jersey:'#b8bcc8',pants:'#b8bcc8',cap:d,trim:d,word:'block',socks:'high'},
- alt1:{sty:'solid',jersey:c,pants:'#f2f0e8',cap:d,trim:o==='#ffffff'?'#f2f0e8':'#1b1b3a',word:'script',socks:'high'},
- alt2:{sty:'band',jersey:dk,pants:dk,cap:dk,trim:lum(c)<.12?'#f2f0e8':c,word:'block',socks:'long'},
- alt3:{sty:'pin',jersey:'#e8e2cf',pants:'#e8e2cf',cap:d,trim:d,word:'arched',socks:'high'}}}
+ home:{sty:'piping',jersey:'#f2f0e8',pants:'#f2f0e8',cap:d,trim:d,word:'across',font:'script',socks:'high'},
+ away:{sty:'piping',jersey:'#b8bcc8',pants:'#b8bcc8',cap:d,trim:d,word:'across',font:'block',socks:'high'},
+ alt1:{sty:'solid',jersey:c,pants:'#f2f0e8',cap:d,trim:o==='#ffffff'?'#f2f0e8':'#1b1b3a',word:'across',font:'athletic',socks:'high'},
+ alt2:{sty:'band',jersey:dk,pants:dk,cap:dk,trim:lum(c)<.12?'#f2f0e8':c,word:'letter',lfont:'olde',socks:'long'},
+ alt3:{sty:'pin',jersey:'#e8e2cf',pants:'#e8e2cf',cap:d,trim:d,word:'arched',font:'slab',socks:'high'}}}
 // make sure every save has all five uniforms (older saves had one alternate) and a game-day rotation
 function uniSet(){const D=defUnis(S.col[0]);S.unis=S.unis||D;const U=S.unis;
  if(U.alt&&!U.alt1){U.alt1=U.alt;delete U.alt}
- for(const[k]of UNI_KEYS){U[k]=Object.assign({},D[k],U[k]||{});}
+ for(const[k]of UNI_KEYS){U[k]=U[k]?uniNorm(Object.assign({sty:D[k].sty,socks:'high'},U[k])):D[k]}
  if(!S.uniDay){const a=S.altUse||'sun';S.uniDay={mid:a==='mid'||a==='always'?'alt1':'home',fri:a==='always'?'alt1':'home',sat:a==='always'?'alt1':'home',sun:a==='sun'||a==='always'||a==='home'?'alt1':'home'};S.uniRoad=a==='always'?'alt1':'away'}
  return U}
 function myUni(home){const U=uniSet(),wk=S.phase==='season'?S.sched[S.week]:null,day=wk?(wk.mid?'mid':['fri','fri','sat','sun'][wk.g||1]):'fri';
  return U[home?(S.uniDay[day]||'home'):(S.uniRoad||'away')]||U.home}
 const uniWord=u=>(u.text||(()=>{const w=S.school.split(' ');const l=w[w.length-1];return l.length<=10&&!/^(State|Tech|University|College)$/.test(l)?l:S.abbr})());
+// fonts for lettering across the chest, and for a single letter on the chest
+const ACROSS_F={script:{f:'Yellowtail',n:'Script',k:230,max:34,r:-8},block:{f:'Graduate',n:'Block',k:150,max:21,r:0},slab:{f:'Alfa Slab One',n:'Slab',k:150,max:21,r:0},athletic:{f:'Racing Sans One',n:'Athletic',k:185,max:26,r:-6}};
+const LETTER_F={block:{f:'Graduate',n:'Block',s:30},olde:{f:'UnifrakturMaguntia',n:'Old English',s:36},slab:{f:'Alfa Slab One',n:'Slab',s:30},script:{f:'Yellowtail',n:'Script',s:38}};
+// each part can have its own color; older saves fall back to the shared ones
+const uc=(u,k)=>k==='numc'?u.numc||u.trim:k==='pipe'?u.pipe||u.trim:k==='beltc'?u.beltc||u.cap:k==='sockc'?u.sockc||u.cap:u[k];
+function uniNorm(u){if(u.word==='script'||u.word==='block'){u.font=u.font||u.word;u.word='across'}else if(u.word==='none')u.word='letter';
+ if(u.word==='arched'&&!u.font)u.font='block';u.word=u.word||'across';u.font=u.font||'script';u.lfont=u.lfont||'block';return u}
 // the flat uniform drawing: cap, jersey (piping, pinstripes or sleeve bands), chest lettering, number, pants and socks
-function uniSVG(u,view,w,uid){const front=view!=='back',high=u.socks!=='long',word=u.word||'script',txt=uniWord(u),tr=u.trim,jy=u.jersey;
- const light=c=>lum(c)>.45,ol=light(jy)!==light(tr)?'none':light(jy)?'#0b0f22':'#f2f0e8',num=(P(S.hO[0])||{num:7}).num||7,nm=((P(S.hO[0])||{}).ln||'').toUpperCase();
+function uniSVG(u,view,w,uid){uniNorm(u);const front=view!=='back',high=u.socks!=='long',word=u.word,txt=uniWord(u),jy=u.jersey;
+ const tr=uc(u,'trim'),nc=uc(u,'numc'),pc=uc(u,'pipe'),bc=uc(u,'beltc'),sc=uc(u,'sockc');
+ const light=c=>lum(c)>.45,olOf=c=>light(jy)!==light(c)?'none':light(jy)?'#0b0f22':'#f2f0e8',ol=olOf(tr),on=olOf(nc);
+ const num=(P(S.hO[0])||{num:7}).num||7,nm=((P(S.hO[0])||{}).ln||'').toUpperCase();
  const J='M66 56 L88 50 Q100 62 112 50 L134 56 L172 88 L156 110 L140 98 L140 182 L60 182 L60 98 L44 110 L28 88 Z',py=high?262:296;
- const ws=word==='script'?Math.min(34,230/Math.max(4,txt.length)):Math.min(21,150/Math.max(4,txt.length));
+ const AF=ACROSS_F[u.font]||ACROSS_F.script,LF=LETTER_F[u.lfont]||LETTER_F.block,len=Math.max(4,txt.length);
+ const ws=Math.min(AF.max,AF.k/len),wa=Math.min(AF.max*.8,AF.k*.92/len),capC=tr.toLowerCase()===String(u.cap).toLowerCase()?(lum(u.cap)>.5?'#111111':'#f2f0e8'):tr;
  let pins='',ppins='';if(u.sty==='pin')for(let x=34;x<=166;x+=10)pins+=`<line x1="${x}" y1="40" x2="${x}" y2="190"/>`;for(let x=54;x<=146;x+=8)ppins+=`<line x1="${x}" y1="188" x2="${x}" y2="300"/>`;
+ const shown=word==='across'&&AF.f!=='Yellowtail'?txt.toUpperCase():txt;
  return`<svg width="${w}" height="${Math.round(w*1.6)}" viewBox="0 0 200 320" role="img" aria-label="Uniform ${front?'front':'back'}" style="display:block">
  <defs><clipPath id="c${uid}"><path d="${J}"/></clipPath><clipPath id="p${uid}"><path d="M60 190 L140 190 L144 ${py} L106 ${py} L100 216 L94 ${py} L56 ${py} Z"/></clipPath><path id="a${uid}" d="M60 122 Q100 94 140 122" fill="none"/><path id="b${uid}" d="M66 92 Q100 78 134 92" fill="none"/></defs>
  <path d="M62 40 Q62 6 100 6 Q138 6 138 40 Z" fill="${u.cap}" stroke="#0b0f22" stroke-width="2"/><path d="M100 6 Q118 8 128 40 L138 40 Q138 6 100 6 Z" fill="#000" opacity=".14"/>
- <path d="M56 40 Q100 50 150 40 L152 47 Q100 58 54 47 Z" fill="${u.cap}" stroke="#0b0f22" stroke-width="2"/>${front?`<text x="100" y="33" text-anchor="middle" font-family="Graduate" font-size="18" fill="${tr}">${esc(txt.charAt(0).toUpperCase())}</text>`:''}
+ <path d="M56 40 Q100 50 150 40 L152 47 Q100 58 54 47 Z" fill="${u.cap}" stroke="#0b0f22" stroke-width="2"/>${front?`<text x="100" y="${LF.f==='UnifrakturMaguntia'?34:33}" text-anchor="middle" font-family="${LF.f}" font-size="${Math.round(LF.s*.6)}" fill="${capC}">${esc(txt.charAt(0).toUpperCase())}</text>`:''}
  <path d="${J}" fill="${jy}" stroke="#0b0f22" stroke-width="2"/>
- ${pins?`<g clip-path="url(#c${uid})" stroke="${tr}" stroke-width="1.2" opacity=".55">${pins}</g>`:''}
- ${u.sty==='band'?`<g clip-path="url(#c${uid})" stroke-width="4"><line x1="37" y1="80" x2="54" y2="104" stroke="${tr}"/><line x1="163" y1="80" x2="146" y2="104" stroke="${tr}"/><line x1="33" y1="85" x2="50" y2="108" stroke="${u.cap}"/><line x1="167" y1="85" x2="150" y2="108" stroke="${u.cap}"/></g>`:''}
- ${u.sty==='piping'?`<g stroke="${tr}" stroke-width="3.5" fill="none" stroke-linecap="round"><path d="M88 51 Q100 63 112 51"/>${front?'<line x1="100" y1="61" x2="100" y2="181"/>':''}<line x1="29" y1="89" x2="44" y2="109"/><line x1="171" y1="89" x2="156" y2="109"/></g>`:''}
+ ${pins?`<g clip-path="url(#c${uid})" stroke="${pc}" stroke-width="1.2" opacity=".55">${pins}</g>`:''}
+ ${u.sty==='band'?`<g clip-path="url(#c${uid})" stroke-width="4"><line x1="37" y1="80" x2="54" y2="104" stroke="${pc}"/><line x1="163" y1="80" x2="146" y2="104" stroke="${pc}"/><line x1="33" y1="85" x2="50" y2="108" stroke="${u.cap}"/><line x1="167" y1="85" x2="150" y2="108" stroke="${u.cap}"/></g>`:''}
+ ${u.sty==='piping'?`<g stroke="${pc}" stroke-width="3.5" fill="none" stroke-linecap="round"><path d="M88 51 Q100 63 112 51"/>${front?'<line x1="100" y1="61" x2="100" y2="181"/>':''}<line x1="29" y1="89" x2="44" y2="109"/><line x1="171" y1="89" x2="156" y2="109"/></g>`:''}
  ${front?'<g fill="#0b0f22" fill-opacity=".35"><circle cx="100" cy="74" r="1.6"/><circle cx="100" cy="96" r="1.6"/><circle cx="100" cy="140" r="1.6"/><circle cx="100" cy="162" r="1.6"/></g>':''}
  <path d="M100 56 L134 56 L172 88 L156 110 L140 98 L140 182 L100 182 Z" fill="#000" opacity=".07"/>
- ${front&&(word==='script'||word==='block')?`<text x="100" y="116" text-anchor="middle" font-family="${word==='script'?'Yellowtail':'Graduate'}" font-size="${ws.toFixed(1)}" fill="${tr}" stroke="${ol}" stroke-width=".8" transform="rotate(${word==='script'?-8:0} 100 112)">${esc(word==='block'?txt.toUpperCase():txt)}</text>`:''}
- ${front&&word==='arched'?`<text font-family="Graduate" font-size="${Math.min(17,140/Math.max(4,txt.length)).toFixed(1)}" fill="${tr}" stroke="${ol}" stroke-width=".6"><textPath href="#a${uid}" startOffset="50%" text-anchor="middle">${esc(txt.toUpperCase())}</textPath></text>`:''}
- ${front&&word!=='script'?`<text x="76" y="158" text-anchor="middle" font-family="Graduate" font-size="17" fill="${tr}" stroke="${ol}" stroke-width=".5">${num}</text>`:''}
- ${!front?`${u.noName?'':`<text font-family="Graduate" font-size="11" fill="${tr}"><textPath href="#b${uid}" startOffset="50%" text-anchor="middle">${esc(nm)}</textPath></text>`}<text x="100" y="156" text-anchor="middle" font-family="Graduate" font-size="54" fill="${tr}" stroke="${ol}" stroke-width="1">${num}</text>`:''}
- <rect x="60" y="182" width="80" height="8" fill="${u.cap}" stroke="#0b0f22" stroke-width="1.5"/>
+ ${front&&word==='across'?`<text x="100" y="116" text-anchor="middle" font-family="${AF.f}" font-size="${ws.toFixed(1)}" fill="${tr}" stroke="${ol}" stroke-width=".8" transform="rotate(${AF.r} 100 112)">${esc(shown)}</text>`:''}
+ ${front&&word==='arched'?`<text font-family="${AF.f}" font-size="${wa.toFixed(1)}" fill="${tr}" stroke="${ol}" stroke-width=".6"><textPath href="#a${uid}" startOffset="50%" text-anchor="middle">${esc(AF.f==='Yellowtail'?txt:txt.toUpperCase())}</textPath></text>`:''}
+ ${front&&word==='letter'?`<text x="122" y="${LF.f==='Yellowtail'?108:104}" text-anchor="middle" font-family="${LF.f}" font-size="${LF.s}" fill="${tr}" stroke="${ol}" stroke-width="1">${esc(txt.charAt(0).toUpperCase())}</text>`:''}
+ ${front&&word!=='letter'&&AF.f!=='Yellowtail'?`<text x="76" y="158" text-anchor="middle" font-family="Graduate" font-size="17" fill="${nc}" stroke="${on}" stroke-width=".5">${num}</text>`:''}
+ ${!front?`${u.noName?'':`<text font-family="Graduate" font-size="11" fill="${tr}"><textPath href="#b${uid}" startOffset="50%" text-anchor="middle">${esc(nm)}</textPath></text>`}<text x="100" y="156" text-anchor="middle" font-family="Graduate" font-size="54" fill="${nc}" stroke="${on}" stroke-width="1">${num}</text>`:''}
+ <rect x="60" y="182" width="80" height="8" fill="${bc}" stroke="#0b0f22" stroke-width="1.5"/>
  <path d="M60 190 L140 190 L144 ${py} L106 ${py} L100 216 L94 ${py} L56 ${py} Z" fill="${u.pants}" stroke="#0b0f22" stroke-width="2"/>
- ${pantSty(u)==='pin'?`<g clip-path="url(#p${uid})" stroke="${tr}" stroke-width="1.2" opacity=".55">${ppins}</g>`:''}
- ${pantSty(u)==='piping'?`<g stroke="${tr}" stroke-width="3.5"><line x1="61" y1="192" x2="57.6" y2="${py}"/><line x1="139" y1="192" x2="142.4" y2="${py}"/></g>`:''}
- ${high?`<rect x="58" y="262" width="34" height="34" fill="${u.cap}" stroke="#0b0f22" stroke-width="1.5"/><rect x="108" y="262" width="34" height="34" fill="${u.cap}" stroke="#0b0f22" stroke-width="1.5"/><rect x="58" y="272" width="34" height="4" fill="${tr}"/><rect x="108" y="272" width="34" height="4" fill="${tr}"/><rect x="58" y="280" width="34" height="4" fill="${tr}"/><rect x="108" y="280" width="34" height="4" fill="${tr}"/>`:''}
+ ${pantSty(u)==='pin'?`<g clip-path="url(#p${uid})" stroke="${pc}" stroke-width="1.2" opacity=".55">${ppins}</g>`:''}
+ ${pantSty(u)==='piping'?`<g stroke="${pc}" stroke-width="3.5"><line x1="61" y1="192" x2="57.6" y2="${py}"/><line x1="139" y1="192" x2="142.4" y2="${py}"/></g>`:''}
+ ${high?`<rect x="58" y="262" width="34" height="34" fill="${sc}" stroke="#0b0f22" stroke-width="1.5"/><rect x="108" y="262" width="34" height="34" fill="${sc}" stroke="#0b0f22" stroke-width="1.5"/><rect x="58" y="272" width="34" height="4" fill="${pc}"/><rect x="108" y="272" width="34" height="4" fill="${pc}"/><rect x="58" y="280" width="34" height="4" fill="${pc}"/><rect x="108" y="280" width="34" height="4" fill="${pc}"/>`:''}
  <rect x="54" y="296" width="40" height="11" rx="3" fill="#15151b"/><rect x="106" y="296" width="40" height="11" rx="3" fill="#15151b"/></svg>`}
-let uniK='home',uniPart='jersey';
-function hUnis(){const U=uniSet();if(!U[uniK])uniK='home';const u=U[uniK];
+let uniK='home',uniPart='jersey',uniTgt={};
+const UNI_TGT={jersey:[['jersey','Jersey']],letters:[['trim','Letters'],['numc','Numbers'],['pipe','Trim']],pants:[['pants','Pants']],cap:[['cap','Cap'],['beltc','Belt'],['sockc','Socks']]};
+function hUnis(){const U=uniSet();if(!U[uniK])uniK='home';const u=uniNorm(U[uniK]);
  const school=[...new Set([S.col[0],'#f2f0e8','#111111',...(S.col[1]&&lum(S.col[1])>.15&&lum(S.col[1])<.85?[S.col[1]]:[])])],more=UNI_PAL.filter(c=>!school.includes(c));
- const field={jersey:'jersey',letters:'trim',pants:'pants',cap:'cap'}[uniPart],cur=u[field];
+ const tg=UNI_TGT[uniPart],field=tg.some(t=>t[0]===uniTgt[uniPart])?uniTgt[uniPart]:tg[0][0],cur=uc(u,field);
  const cname=c=>({'#f2f0e8':'White','#111111':'Black','#e8e2cf':'Cream','#b8bcc8':'Gray'})[c]||(c===S.col[0]?'Primary':'Color');
  const pb=(on,attr,label,extra='')=>`<button ${attr} style="font:8px 'Press Start 2P',monospace;background:${on?'#ffd23f':'#26305e'};color:${on?'#10142b':'#f6f1e3'};border:3px solid #000;padding:11px 2px;${extra}">${label}</button>`;
  const grid=n=>`display:grid;grid-template-columns:repeat(${n},minmax(0,1fr));gap:4px`;
- const colors=`<h3 style="margin:0 0 6px;font-size:9px">${{jersey:'JERSEY COLOR',letters:'LETTERS, NUMBERS &amp; TRIM',pants:'PANTS COLOR',cap:'CAP, BELT &amp; SOCKS'}[uniPart]} · SCHOOL COLORS</h3>
+ const tgRow=tg.length>1?`<div style="${grid(tg.length)};margin-bottom:8px">${tg.map(([k,l])=>`<button data-t="${k}" style="display:flex;align-items:center;justify-content:center;gap:6px;font:8px 'Press Start 2P',monospace;background:${k===field?'#ffd23f':'#26305e'};color:${k===field?'#10142b':'#f6f1e3'};border:3px solid #000;padding:9px 2px"><i style="display:inline-block;width:14px;height:14px;background:${uc(u,k)};border:2px solid #000"></i>${l.toUpperCase()}</button>`).join('')}</div>`:'';
+ const colors=`${tgRow}<h3 style="margin:0 0 6px;font-size:9px">${tg.find(t=>t[0]===field)[1].toUpperCase()} COLOR · SCHOOL COLORS</h3>
   <div style="${grid(school.length)};gap:6px;margin-bottom:6px">${school.map(c=>`<button data-c="${c}" aria-label="${cname(c)}" style="background:${c};height:46px;border:3px solid ${cur===c?'#ffd23f':'#000'};${cur===c?'box-shadow:0 0 0 2px #000;':''}color:${lum(c)>.5?'#10142b':'#fff'};font:17px 'VT323',monospace">${cname(c)}${cur===c?' ✓':''}</button>`).join('')}</div>
   <div style="${grid(8)}">${more.map(c=>`<button data-c="${c}" aria-label="Color ${c}" style="background:${c};height:30px;border:${cur===c?'3px solid #ffd23f':'2px solid #000'}"></button>`).join('')}</div>`;
+ const wd=uniWord(u),L1=esc(wd.charAt(0).toUpperCase()),smp=esc(wd.slice(0,6));
+ const fonts=u.word==='letter'?`<h3 style="margin:12px 0 6px;font-size:9px">LETTER FONT</h3><div style="${grid(4)}">${Object.entries(LETTER_F).map(([k,F])=>pb(u.lfont===k,`data-lf="${k}" aria-label="${F.n}"`,L1,`font:26px '${F.f}',serif;padding:2px;line-height:1.2`)).join('')}</div>`
+  :`<h3 style="margin:12px 0 6px;font-size:9px">FONT</h3><div style="${grid(2)}">${Object.entries(ACROSS_F).map(([k,F])=>pb(u.font===k,`data-f="${k}" aria-label="${F.n}"`,F.f==='Yellowtail'?smp:smp.toUpperCase(),`font:${F.f==='Yellowtail'?22:15}px '${F.f}',serif;padding:7px 2px;overflow:hidden;white-space:nowrap`)).join('')}</div>`;
  const extra=uniPart==='jersey'?`<h3 style="margin:12px 0 6px;font-size:9px">TRIM</h3><div style="${grid(4)}">${[['solid','NONE'],['piping','PIPING'],['pin','PINS'],['band','BANDS']].map(([k,l])=>pb(u.sty===k,`data-s="${k}"`,l)).join('')}</div>
-  <h3 style="margin:12px 0 6px;font-size:9px">CHEST</h3><div style="${grid(4)}">${pb(u.word==='script',`data-w="script"`,esc(uniWord(u)),"font:17px 'Yellowtail',cursive;padding:6px 2px;overflow:hidden;white-space:nowrap")}${pb(u.word==='block',`data-w="block"`,'BLOCK',"font:12px 'Graduate',serif;padding:9px 2px")}${pb(u.word==='arched',`data-w="arched"`,'ARCH',"font:12px 'Graduate',serif;padding:9px 2px")}${pb(u.word==='none',`data-w="none"`,'NONE')}</div>
-  <label for="uTxt">Chest lettering</label><input id="uTxt" maxlength="12" value="${esc(uniWord(u))}" style="width:100%;box-sizing:border-box">`
+  <h3 style="margin:12px 0 6px;font-size:9px">CHEST</h3><div style="${grid(3)}">${pb(u.word==='across','data-w="across"','ACROSS')}${pb(u.word==='arched','data-w="arched"','ARCHED')}${pb(u.word==='letter','data-w="letter"','1 LETTER')}</div>
+  ${fonts}<label for="uTxt">Chest lettering</label><input id="uTxt" maxlength="12" value="${esc(wd)}" style="width:100%;box-sizing:border-box">`
   :uniPart==='pants'?`<h3 style="margin:12px 0 6px;font-size:9px">PANTS STYLE</h3><div style="${grid(3)}">${[['solid','PLAIN'],['piping','PIPING'],['pin','PINS']].map(([k,l])=>pb(pantSty(u)===k,`data-ps="${k}"`,l)).join('')}</div><h3 style="margin:12px 0 6px;font-size:9px">LEGS</h3><div style="${grid(2)}">${pb(u.socks!=='long','data-l="high"','HIGH SOCKS')}${pb(u.socks==='long','data-l="long"','LONG PANTS')}</div>`
   :uniPart==='letters'?`<h3 style="margin:12px 0 6px;font-size:9px">NAME ON BACK</h3><div style="${grid(2)}">${pb(!u.noName,'data-n="0"','NAME')}${pb(!!u.noName,'data-n="1"','NO NAME')}</div>`:'';
  const sel=(id,cur,opts)=>`<select id="${id}" style="width:100%">${opts.map(([k,l])=>`<option value="${k}"${cur===k?' selected':''}>${l}</option>`).join('')}</select>`,homeOpts=[['home','Home'],['alt1','Alt 1'],['alt2','Alt 2'],['alt3','Alt 3']];
@@ -2524,8 +2541,10 @@ function hUnis(){const U=uniSet();if(!U[uniK])uniK='home';const u=U[uniK];
  <div><label for="ud_road" style="margin-top:0">Road games</label>${sel('ud_road',S.uniRoad||'away',[['away','Away'],['alt1','Alt 1'],['alt2','Alt 2'],['alt3','Alt 3']])}</div></div></div>`;
  const q=x=>$('#hBody').querySelectorAll(x),re=()=>{save();hUnis()};
  q('[data-u]').forEach(b=>b.onclick=()=>{uniK=b.dataset.u;hUnis()});q('[data-p]').forEach(b=>b.onclick=()=>{uniPart=b.dataset.p;hUnis()});
+ q('[data-t]').forEach(b=>b.onclick=()=>{uniTgt[uniPart]=b.dataset.t;hUnis()});
  q('[data-c]').forEach(b=>b.onclick=()=>{u[field]=b.dataset.c;re()});q('[data-s]').forEach(b=>b.onclick=()=>{u.sty=b.dataset.s;re()});
- q('[data-w]').forEach(b=>b.onclick=()=>{u.word=b.dataset.w;re()});q('[data-l]').forEach(b=>b.onclick=()=>{u.socks=b.dataset.l;re()});q('[data-ps]').forEach(b=>b.onclick=()=>{u.pantSty=b.dataset.ps;re()});q('[data-n]').forEach(b=>b.onclick=()=>{u.noName=b.dataset.n==='1';re()});
+ q('[data-w]').forEach(b=>b.onclick=()=>{u.word=b.dataset.w;re()});q('[data-f]').forEach(b=>b.onclick=()=>{u.font=b.dataset.f;re()});q('[data-lf]').forEach(b=>b.onclick=()=>{u.lfont=b.dataset.lf;re()});
+ q('[data-l]').forEach(b=>b.onclick=()=>{u.socks=b.dataset.l;re()});q('[data-ps]').forEach(b=>b.onclick=()=>{u.pantSty=b.dataset.ps;re()});q('[data-n]').forEach(b=>b.onclick=()=>{u.noName=b.dataset.n==='1';re()});
  const t=$('#uTxt');if(t)t.onchange=()=>{u.text=t.value.trim()||null;re()};
  for(const d of['mid','fri','sat','sun']){const e=$('#ud_'+d);e.onchange=()=>{S.uniDay[d]=e.value;save()}}$('#ud_road').onchange=e=>{S.uniRoad=e.target.value;save()};
  $('#uReset').onclick=()=>{U[uniK]=defUnis(S.col[0])[uniK];re()}}

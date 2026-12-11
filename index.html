@@ -5,7 +5,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png"><link rel="icon" type="image/png" href="icon-192.png"><link rel="manifest" href="manifest.webmanifest">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Omaha Bound"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#10142b">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&family=Graduate&family=Yellowtail&display=swap" rel="stylesheet">
 <style>
 /* VOICE: 16-bit arcade baseball under the lights
    IDEA: a broadcast-angle pixel ballpark you bat AND pitch in, wrapped in a college program manager
@@ -384,7 +384,7 @@ const bNext=b=>b.bo?boNext(b):deNext(b),bChamp=b=>b.bo?boChamp(b):deChamp(b);
 function bRes(b,win,lose){if(b.bo){b.w[b.t[0]===win?0:1]++;b.r.push([win,lose])}else b.r.push([win,lose])}
 const seedOf=i=>S.tour&&S.tour.seed[i];
 function simB(b){let g;while(g=bNext(b)){if(g.includes(S.me)&&!b.out)return g;if(S.pickW)return g;const[a,c]=g,h=(seedOf(a)||99)<=(seedOf(c)||99),aw=R()<pWin(a,c,h);bRes(b,aw?a:c,aw?c:a)}return null}
-function startTourney(){
+function tourField(){
  const rp=computeRPI(),rr={};rp.forEach(x=>rr[x.i]=x);
  const champs=CONFS.map((_,ci)=>confChamp(ci)),inF=new Set(champs);
  for(const x of rp){if(inF.size>=64)break;inF.add(x.i)}
@@ -392,6 +392,8 @@ function startTourney(){
  const field=[...inF].sort((a,b)=>rr[b].rpi-rr[a].rpi),minor=field.filter(i=>champs.includes(i)&&MINOR(TEAMS[i].conf)&&rr[i].rk>40),rest=field.filter(i=>!minor.includes(i));
  const order=[...rest.slice(0,64-minor.length),...minor];
  const seed={},nat={};order.forEach((i,k)=>{seed[i]=k<16?1:k<32?2:k<48?3:4;if(k<16)nat[i]=k+1});
+ return{order,seed,nat,champs}}
+function startTourney(){const{order,seed,nat,champs}=tourField();
  const regs=[];for(let k=0;k<16;k++)regs.push({t:[order[k],order[31-k],order[32+k],order[63-k]],r:[],host:order[k]});
  S.tour={field:order,seed,nat,stage:0,regs,sups:[],cws:[],fin:null,champ:null,auto:champs};
  regs.forEach(b=>simB(b));
@@ -408,11 +410,12 @@ function advanceStage(){const T=S.tour;
  else if(T.stage===2){T.stage=3;const w=T.cws.map(deChamp);T.fin={bo:1,t:w,w:[0,0],r:[]};simB(T.fin)}
  else{T.stage=4;T.champ=boChamp(T.fin)}}
 // where a tournament game is played, like the real thing: regionals at the host's field, supers at the higher national seed, then Omaha
-function postVenue(){const T=S.tour,b=curB();if(!T||!b)return S.me;return T.stage===0?b.host:T.stage===1?b.t[0]:-1}
+const myStage=()=>{const T=S.tour;return T&&T.online&&T.my?T.my[0]:T?T.stage:0};
+function postVenue(){const T=S.tour,b=curB();if(!T||!b)return S.me;const st=myStage();return st===0?b.host:st===1?b.t[0]:-1}
 // you're the home team only at your own field (regional host or super host); in Omaha the better national seed is the designated home team
 function postHome(opp){const T=S.tour,v=postVenue();if(v>=0)return v===S.me;return(T.nat[S.me]||99)<(T.nat[opp]||99)}
 const stageBoards=()=>{const T=S.tour;return T.stage===0?T.regs:T.stage===1?T.sups:T.stage===2?T.cws:T.stage===3&&T.fin?[T.fin]:[]};
-const curB=()=>{const T=S.tour;return T.stage===0?T.regs.find(b=>b.t.includes(S.me)):T.stage===1?T.sups.find(b=>b.t.includes(S.me)):T.stage===2?T.cws.find(b=>b.t.includes(S.me)):T.stage===3?T.fin:null};
+const curB=()=>{const T=S.tour;if(T.online){if(!T.my)return null;const[s0,k]=T.my;return s0===0?T.regs[k]:s0===1?T.sups[k]:s0===2?T.cws[k]:T.fin}return T.stage===0?T.regs.find(b=>b.t.includes(S.me)):T.stage===1?T.sups.find(b=>b.t.includes(S.me)):T.stage===2?T.cws.find(b=>b.t.includes(S.me)):T.stage===3?T.fin:null};
 // the next game for you, simulating everything else in between; null when your season is over
 function tourNext(){const T=S.tour;for(let guard=0;guard<10;guard++){if(T.stage>=4)return null;const b=curB();if(!b){finishTour();return null}
  if(S.pickW&&(b.bo?(bChamp(b)!=null&&bChamp(b)!==S.me):myLosses(b)>=2)){finishTour();return null}
@@ -1293,9 +1296,11 @@ function endGame(quiet){
   result(S.me,wk.t,win,wk.h,wk.c);if(S.online)lgReport(wk,[G.sc.us,G.sc.them]);else simDay(wk);S.week++;S.recent.unshift(line);
   // a new AP Top 25 comes out every Monday
   if(S.week<S.sched.length&&S.sched[S.week].w!==wk.w)makePoll(`AP TOP 25 · WEEK ${wk.w+1}`);
-  if(S.week>=S.sched.length)note=endRegular();
+  if(S.week>=S.sched.length)note=S.online?'Regular season done! The NCAA bracket comes out for the whole league when the commissioner advances the last week.':endRegular();
  }else{
-  const T=S.tour,st0=T.stage,b=curB();S.recent.unshift(line+' · '+STAGES[st0]);if(S.mode==='omaha'){if(win)S.w++;else S.l++}
+  const T=S.tour,st0=T.stage,b=curB();
+  if(S.online&&T.online){note=lgPostResult(win,line);S.recent=S.recent.slice(0,6);save();if(quiet)return{line,note};return endModal(win,earn,pog,best,note)}
+  S.recent.unshift(line+' · '+STAGES[st0]);if(S.mode==='omaha'){if(win)S.w++;else S.l++}
   bRes(b,win?S.me:G.opp.ti,win?G.opp.ti:S.me);
   S.postOpp=tourNext();
   if(T.stage>=4&&T.champ===S.me){S.titles++;S.pp+=12;S.fans=clamp(S.fans+15,0,100);S.history.push({s:S.season,r:'National Champions'});note='NATIONAL CHAMPIONS!';seasonOver()}
@@ -1306,6 +1311,8 @@ function endGame(quiet){
  }
  S.recent=S.recent.slice(0,6);save();
  if(quiet)return{line,note};
+ endModal(win,earn,pog,best,note)}
+function endModal(win,earn,pog,best,note){
  modal(`<div class="big ${win?'w':'l'}">${win?'WIN':'LOSS'}</div>
  <div class="px" style="text-align:center;font-size:13px;line-height:2">${esc(S.abbr)} ${G.sc.us} · ${esc(G.opp.a)} ${G.sc.them}${G.inning>9?`<br><span class="dim">${G.inning} innings</span>`:''}</div>
  ${pog&&best>0?`<p>Player of the game: <b>${esc(pog.p.n)}</b>, ${pog.g.h}-for-${pog.g.ab}${pog.g.hr?`, ${pog.g.hr} HR`:''}${pog.g.rbi?`, ${pog.g.rbi} RBI`:''}</p>`:''}
@@ -1342,22 +1349,16 @@ function offseason(){
  }
  S.players.forEach(p=>{p.st=blank(p.t);p.en=100;p.lastPC=0});S.lastDay=null;
  S.recruits=[];
- for(let i=0;i<16;i++){
-  const portal=i>=13,juco=!portal&&i>=8,st=portal?rint(2,5):juco?pick([1,2,2,3,3,4]):pick([1,2,2,3,3,3,4,4,5]),h=R()<.6,yr=portal?rint(2,3):juco?3:1;
-  const p=h?mkH(st,yr,pick(['C','1B','2B','SS','3B','LF','CF','RF','IF','OF'])):mkP(st,yr,R()<.5?'SP':'RP');
-  if(juco)p.juco=jucoName(p.home);if(portal)p.prev=TEAMS[pick(TEAMS.map((_,k)=>k).filter(k=>k!==S.me))].n;
-  makePast(p,S.school,1);
-  S.recruits.push({p,stars:st,portal,juco,cost:st*2+(portal?2:0),status:null});
- }
  S.rat=S.rat.map((r,i)=>clamp(r+rint(-3,3),CONFS[TEAMS[i].conf].lo-4,CONFS[TEAMS[i].conf].hi+4));
  S.offMsgs=msgs;S.morale=60;syncOrders();
+ S.recruits=mkRecruits();
 }
-function startSeason(){
+function startSeason(force){
  const hs=()=>S.players.filter(p=>p.t==='H').length,ps=()=>S.players.filter(p=>p.t==='P').length,sps=()=>S.players.filter(p=>p.pos==='SP').length;
  const added=[];
  while(hs()<17){const p=mkH(1,1,pick(['IF','OF','C']));S.players.push(p);added.push(p.n)}
  while(ps()<17){const p=mkP(1,1,sps()<5?'SP':'RP');S.players.push(p);added.push(p.n)}
- Object.assign(S,{season:S.season+1,week:0,w:0,l:0,phase:'season',post:0,rot:0,recruits:[],offMsgs:[],postOpp:null,tour:null});
+ Object.assign(S,{season:S.season+1,week:0,w:0,l:0,phase:'season',post:0,rot:0,recruits:[],rec:null,offMsgs:[],postOpp:null,tour:null});
  mkSched();makePoll(`PRESEASON AP TOP 25 · ${YEAR(S.season)}`);syncOrders();
  if(added.length)S.recent.unshift(`${added.length} walk-on${added.length>1?'s':''} joined to fill the roster`);
  save();showHub();
@@ -1416,11 +1417,9 @@ const uni=home=>home?'#f2f0e8':'#b8bcc8';
 /* uniforms: home, away and alternate, each with a style (solid / piping / pinstripes) and four colours */
 const UNI_STY=[['solid','SOLID'],['piping','PIPING'],['pin','PINSTRIPES']];
 const UNI_PAL=['#f2f0e8','#e8e2cf','#b8bcc8','#8a8f9c','#3d4250','#111111','#0b1f4b','#1f4fbf','#4b9cd3','#0c6e3d','#1b7a3e','#7a0019','#c8102e','#f26b1d','#ffc72c','#4f2d7f','#6b3d1f','#cfb87c'];
-function defUnis(c){const d=lum(c)>.75?'#1b1b3a':c,o=trimOf(c);return{home:{sty:'piping',jersey:'#f2f0e8',pants:'#f2f0e8',cap:d,trim:d},away:{sty:'piping',jersey:'#b8bcc8',pants:'#b8bcc8',cap:d,trim:d},alt:{sty:'solid',jersey:c,pants:'#f2f0e8',cap:d,trim:o==='#ffffff'?'#f2f0e8':'#1b1b3a'}}}
 function oppUni(ti,home){const t=TEAMS[ti]||{c:'#2a6fdb'},u=defUnis(t.c)[home?'home':'away'];if(ti%5===1)u.sty='pin';else if(ti%7===2)u.sty='solid';return u}
-function myUni(home){S.unis=S.unis||defUnis(S.col[0]);const r=S.altUse||'sun',wk=S.phase==='season'?S.sched[S.week]:null;
- const alt=r==='always'||(r==='sun'&&wk&&wk.g===3)||(r==='mid'&&wk&&wk.mid)||(r==='home'&&home&&wk&&wk.g===3);return S.unis[alt?'alt':home?'home':'away']}
-const uOpt=(u,extra)=>({team:u.cap,uni:u.jersey,pants:u.pants,trim:u.trim,sty:u.sty,...extra});
+const pantSty=u=>u.pantSty||(u.sty==='pin'?'pin':u.sty==='piping'?'piping':'solid');
+const uOpt=(u,extra)=>({team:u.cap,uni:u.jersey,pants:u.pants,trim:u.trim,sty:u.sty,psty:pantSty(u),...extra});
 const darker=h=>{const c=pc(h)[1];return'#'+c.map(v=>v.toString(16).padStart(2,'0')).join('')};
 /* ---- chibi players for the field view ---- */
 function chibi(c,X,Y,o){
@@ -1865,7 +1864,7 @@ function drawPitcherS(c,K,X,Y,sc,o){
  const OC2='#1e1426',ow=Math.max(1.2,s*.06);
  const segs=[],seg=(A,B,ra,rb,col,after,bias=0)=>segs.push({a:P(A),b:P(B),ra:ra*s,rb:rb*s,col,d:(Dp(A)+Dp(B))/2+bias,after});
  const leg=(hp,kn,ft,dirDeg)=>{const an=mid(kn,ft,.72),fv=fwd(dirDeg),toe=[ft[0]+fv[0]*.45,ft[1]+fv[1]*.45,ft[2]+.04],heel=[ft[0]-fv[0]*.1,ft[1]-fv[1]*.1,ft[2]+.08];
-  const sty=o.sty||'piping',pin=g=>pinstripes(R,g,trim,s,.16);
+  const sty=o.psty||o.sty||'piping',pin=g=>pinstripes(R,g,trim,s,.16);
   seg(hp,kn,.32*b,.24*b,PANTS,g=>{if(sty==='pin')pin(g);if(sty==='piping')C(R,P(mid(hp,kn,.08)),P(mid(kn,an,.9)),.045*s,.04*s,trim)});
   seg(kn,an,.24*b,.17*b,PANTS,g=>{if(sty==='pin')pin(g)});seg(an,[ft[0],ft[1],ft[2]+.12],.17*b,.16*b,team,null,.01);seg(heel,toe,.14,.12,'#1d1d26',null,.02)};
  leg(hipL,K.lk,K.lf,K.lfd??K.yawP??0);leg(hipR,K.rk,K.rf,K.rfd??K.yawP??0);
@@ -1910,7 +1909,7 @@ function drawBatter3D(c,K,X,Y,sc,o){
  // ---- one connected body: legs + hips + torso + shoulders ----
  const segs=[],seg=(A,B,ra,rb,col,after,bias=0)=>segs.push({a:P(A),b:P(B),ra:ra*s,rb:rb*s,col,d:(Dp(A)+Dp(B))/2+bias,after});
  const leg=(hp,kn,ft,dirDeg)=>{const an=mid(kn,ft,.72),fv=fwd(dirDeg),toe=[ft[0]+fv[0]*.5,ft[1]+fv[1]*.5,ft[2]+.04],heel=[ft[0]-fv[0]*.12,ft[1]-fv[1]*.12,ft[2]+.08];
-  const sty=o.sty||'piping',pin=g=>pinstripes(R,g,trim,s,.16);
+  const sty=o.psty||o.sty||'piping',pin=g=>pinstripes(R,g,trim,s,.16);
   seg(hp,kn,.33*b,.24*b,PANTS,g=>{if(sty==='pin')pin(g);if(sty==='piping')C(R,P(mid(hp,kn,.08)),P(mid(kn,an,.9)),.045*s,.04*s,trim)});
   seg(kn,an,.24*b,.17*b,PANTS,g=>{if(sty==='pin')pin(g)});seg(an,[ft[0],ft[1],ft[2]+.12],.17*b,.16*b,team,null,.01);seg(heel,toe,.15,.12,'#1d1d26',null,.02)};
  leg(hipL,K.lk,K.lf,K.lfd??-90);leg(hipR,K.rk,K.rf,K.rfd??-90);
@@ -2255,6 +2254,7 @@ function modal(html,cb){$('#mBody').innerHTML=html;$('#modal').hidden=false;cons
 function closeModal(){$('#modal').hidden=true}
 function showHub(){applyColors();show('#hub');renderHub();const n=(S.news||[]).find(x=>!x.seen);if(n){(S.news||[]).forEach(x=>x.seen=true);save();modal(`<div class="px" style="font-size:9px;color:var(--dim)">NEWS</div><h3>${esc(n.t)}</h3>${n.html?n.html:(n.me?`<p class="px" style="font-size:11px;color:var(--acc)">${esc(S.school)} is #${n.me}</p>`:`<p class="dim">${esc(S.school)} is not ranked.</p>`)+pollTable(n)}<button class="btn" style="width:100%" id="mOk">CONTINUE</button>`,()=>{})}}
 function renderHub(){
+ try{rcSync()}catch(e){console.error(e)}
  $('#hHead').innerHTML=`<div class="hdt"><div class="badge" style="background:${inkOf(S.col[0])==='#111111'?'#111':'#fff'};color:${S.col[0]}">${esc(S.abbr)}</div><div><h2>${rk(S.me)}${esc(S.school)}</h2><div>${esc(CONFS[S.conf].n)} · ${S.mode==='omaha'?'Omaha mode':'Season '+S.season}${S.titles?` · ${S.titles}× national champs`:''}</div></div></div>
  <div class="chips"><div class="chip"><small>Record</small><b>${S.w}-${S.l}</b></div><div class="chip"><small>Points</small><b>${S.pp} PP</b></div>
  <div class="chip"><small>Fans</small><b>${S.fans}</b><div class="meter"><i style="width:${S.fans}%"></i></div></div>
@@ -2328,17 +2328,19 @@ function hHome(){
   else h+=`<div class="card"><h3>MAKE YOUR PICKS</h3><p>Before your next game, pick the winners of the other games in this round.</p><button class="btn tc" id="omBr" style="width:100%">GO TO THE BRACKET</button></div>`;
   $('#hBody').innerHTML=h;const q=x=>$('#hBody').querySelector(x);q('#omBr').onclick=()=>{tab='bracket';renderHub()};if(q('#omNew'))q('#omNew').onclick=()=>omahaSetup();return}
  if(S.online){const lw=S.lgWeek??0,wait=S.phase==='season'&&S.sched[S.week]&&S.sched[S.week].w>lw;
-  h+=`<div class="card"><h3>ONLINE LEAGUE · ${esc(S.online.name.toUpperCase())}</h3><p style="margin-top:0">Code <b style="color:var(--acc)">${esc(S.online.code)}</b> · ${lw>=12?'Regular season over':`League week ${lw+1} of 12`}</p>
+  h+=`<div class="card"><h3>ONLINE LEAGUE · ${esc(S.online.name.toUpperCase())}</h3><p style="margin-top:0">Code <b style="color:var(--acc)">${esc(S.online.code)}</b> · ${S.phase==='post'?'NCAA Tournament · one bracket for the whole league':lw>=12?'Regular season over':`League week ${lw+1} of 12`}</p>
   ${wait?`<div class="msg">You're done with week ${lw+1}. Waiting for the commissioner to advance the week.</div>`:''}
   <div id="lgStat" class="dim" style="font-size:17px">${lgStatHtml}</div><div id="h2hBox"></div>
-  <div class="row2"><button class="btn alt" id="lgView">LEAGUE &amp; COACHES</button>${S.online.cm?`<button class="btn tc" id="lgAdv" ${lw>=12?'disabled':''}>ADVANCE WEEK</button>`:'<button class="btn alt" id="lgRef">CHECK FOR UPDATES</button>'}</div></div>`}
+  <div class="row2"><button class="btn alt" id="lgView">LEAGUE &amp; COACHES</button>${S.online.cm&&lw>=12?`<button class="btn tc" id="lgStuck">STUCK GAMES</button>`:S.online.cm?`<button class="btn tc" id="lgAdv">ADVANCE WEEK</button>`:'<button class="btn alt" id="lgRef">CHECK FOR UPDATES</button>'}</div></div>`}
  if(S.phase==='off'){
   h+=`<div class="card"><h3>OFFSEASON · BEFORE SEASON ${S.season+1}</h3>${S.offMsgs.length?S.offMsgs.map(m=>`<div class="msg">${esc(m)}</div>`).join(''):'<div class="msg">No departures this year.</div>'}
   <p class="dim">Returning players developed based on your facilities. Spend points on recruits and upgrades, then start the new season.</p>
+  ${(S.recruits||[]).length?`<div class="msg" style="border-color:var(--acc)">Recruiting is open: ${S.recruits.filter(r=>!r.status).length} players waiting.</div>`:''}
   <div class="row2"><button class="btn alt" id="goRec">RECRUITING</button><button class="btn tc" id="goSeason">START SEASON ${S.season+1}</button></div></div>`;
+ }else if(S.online&&((S.phase==='post'&&(!S.postOpp||S.postOpp.pending))||(S.phase==='season'&&!S.sched[S.week]))){h+=lgPostCard()
  }else{
   const post=S.phase==='post',wk=post?null:S.sched[S.week],opp=post?S.postOpp:team(wk.t),home=post?postHome(opp.ti):wk.h,pv=post?postVenue():null;
-  const tag=post?`NCAA ${STAGES[Math.min(S.tour.stage,3)].toUpperCase()} · ${S.tour.seed[S.me]} SEED VS ${S.tour.seed[opp.ti]} SEED`:`WEEK ${(wk.w??0)+1} · ${wk.mid?'MIDWEEK GAME':wk.g?`CONFERENCE SERIES · GAME ${wk.g} OF 3`:wk.c?'CONFERENCE':'NON-CONFERENCE'} · ${S.week+1}/${S.sched.length}`;
+  const tag=post?`NCAA ${STAGES[Math.min(myStage(),3)].toUpperCase()} · ${S.tour.seed[S.me]} SEED VS ${S.tour.seed[opp.ti]} SEED`:`WEEK ${(wk.w??0)+1} · ${wk.mid?'MIDWEEK GAME':wk.g?`CONFERENCE SERIES · GAME ${wk.g} OF 3`:wk.c?'CONFERENCE':'NON-CONFERENCE'} · ${S.week+1}/${S.sched.length}`;
   h+=`<div class="card"><h3>${tag}</h3>
   <div class="next">${abBox(opp.a,opp.c,true)}<div><div class="vs">${post?(pv<0?`IN OMAHA · ${home?'HOME TEAM':'VISITORS'}`:pv===S.me?'HOME VS':`AT ${esc(TEAMS[pv].n.toUpperCase())}`+(pv===opp.ti?'':' · NEUTRAL')):home?'HOME VS':'AWAY AT'}</div><div class="opp">${rk(opp.ti)}${esc(opp.n)}</div><div>${esc(CONFS[TEAMS[opp.ti].conf].n)} · <span class="stars">${starStr(starsOf(opp.o))}</span></div></div></div>
   <p class="dim">Your starter: ${esc(starterFor().n)} (${post?'ace':wk.mid?'SP4, midweek':['FRI','SAT','SUN'][(wk.g||1)-1]+' starter'})</p>
@@ -2360,10 +2362,10 @@ function hHome(){
   q('#seg').querySelectorAll('button').forEach(b=>b.onclick=()=>{S.playFrom=+b.dataset.i;save();renderHub()});
   q('#segP').querySelectorAll('button').forEach(b=>b.onclick=()=>{S.pitchOn=b.dataset.v==='1';save();renderHub()})}
  if(S.online)h2hBanner();
- if(S.online){if(q('#lgView'))q('#lgView').onclick=()=>leagueLobby(S.online.lid);if(q('#lgAdv'))q('#lgAdv').onclick=()=>lgAdvanceUI();if(q('#lgRef'))q('#lgRef').onclick=()=>lgRefresh(true);
+ if(S.online){if(q('#lgView'))q('#lgView').onclick=()=>leagueLobby(S.online.lid);if(q('#lgAdv'))q('#lgAdv').onclick=()=>lgAdvanceUI();if(q('#lgStuck'))q('#lgStuck').onclick=()=>lgStuckUI();if(q('#lpBr'))q('#lpBr').onclick=()=>{tab='bracket';renderHub()};if(q('#lpNew'))q('#lpNew').onclick=()=>lgPostH2H(true);if(q('#lgRef'))q('#lgRef').onclick=()=>lgRefresh(true);
   if(S.phase==='season'&&S.sched[S.week]&&S.sched[S.week].w>(S.lgWeek??0)){const p=q('#bPlay');if(p){p.disabled=true;q('#bSim').disabled=true;const w=q('#bSimW');if(w)w.disabled=true}}
   lgRefresh(false)}
- if(q('#goRec')){q('#goRec').onclick=()=>{tab='recruit';renderHub()};q('#goSeason').onclick=startSeason}
+ if(q('#goRec')){q('#goRec').onclick=()=>{tab='recruit';renderHub()};q('#goSeason').onclick=()=>startSeason()}
 }
 function hitLine(p){return p.t==='H'?`${p.pos} · CON ${p.con} POW ${p.pow} SPD ${p.spd}`:`${p.pos} · STF ${p.stf} CTL ${p.ctl} STA ${p.sta}`}
 function hLineup(){
@@ -2451,28 +2453,82 @@ function hStats(){
  $('#hBody').querySelectorAll('[data-more]').forEach(b=>b.onclick=()=>moreLeaders(b.dataset.more));
  $('#hBody').querySelectorAll('[data-pid]').forEach(a=>a.onclick=()=>playerModal(+a.dataset.pid));
 }
-let uniK='home';
-function hUnis(){
- S.unis=S.unis||defUnis(S.col[0]);const u=S.unis[uniK],pal=[...new Set([S.col[0],trimOf(S.col[0]),...UNI_PAL])];
- const row=(k,l)=>`<label>${l}</label><div class="sw-row">${pal.map(c=>`<button class="swb${u[k]===c?' on':''}" data-k="${k}" data-c="${c}" style="background:${c}" aria-label="${l} ${c}"></button>`).join('')}</div>`;
+/* ---------- uniforms: home, away and three alternates, drawn flat and big so every detail shows ---------- */
+const UNI_KEYS=[['home','HOME'],['away','AWAY'],['alt1','ALT 1'],['alt2','ALT 2'],['alt3','ALT 3']];
+function defUnis(c){const d=lum(c)>.75?'#1b1b3a':c,o=trimOf(c),dk=lum(c)<.12?'#3d4250':'#111111';return{
+ home:{sty:'piping',jersey:'#f2f0e8',pants:'#f2f0e8',cap:d,trim:d,word:'script',socks:'high'},
+ away:{sty:'piping',jersey:'#b8bcc8',pants:'#b8bcc8',cap:d,trim:d,word:'block',socks:'high'},
+ alt1:{sty:'solid',jersey:c,pants:'#f2f0e8',cap:d,trim:o==='#ffffff'?'#f2f0e8':'#1b1b3a',word:'script',socks:'high'},
+ alt2:{sty:'band',jersey:dk,pants:dk,cap:dk,trim:lum(c)<.12?'#f2f0e8':c,word:'block',socks:'long'},
+ alt3:{sty:'pin',jersey:'#e8e2cf',pants:'#e8e2cf',cap:d,trim:d,word:'arched',socks:'high'}}}
+// make sure every save has all five uniforms (older saves had one alternate) and a game-day rotation
+function uniSet(){const D=defUnis(S.col[0]);S.unis=S.unis||D;const U=S.unis;
+ if(U.alt&&!U.alt1){U.alt1=U.alt;delete U.alt}
+ for(const[k]of UNI_KEYS){U[k]=Object.assign({},D[k],U[k]||{});}
+ if(!S.uniDay){const a=S.altUse||'sun';S.uniDay={mid:a==='mid'||a==='always'?'alt1':'home',fri:a==='always'?'alt1':'home',sat:a==='always'?'alt1':'home',sun:a==='sun'||a==='always'||a==='home'?'alt1':'home'};S.uniRoad=a==='always'?'alt1':'away'}
+ return U}
+function myUni(home){const U=uniSet(),wk=S.phase==='season'?S.sched[S.week]:null,day=wk?(wk.mid?'mid':['fri','fri','sat','sun'][wk.g||1]):'fri';
+ return U[home?(S.uniDay[day]||'home'):(S.uniRoad||'away')]||U.home}
+const uniWord=u=>(u.text||(()=>{const w=S.school.split(' ');const l=w[w.length-1];return l.length<=10&&!/^(State|Tech|University|College)$/.test(l)?l:S.abbr})());
+// the flat uniform drawing: cap, jersey (piping, pinstripes or sleeve bands), chest lettering, number, pants and socks
+function uniSVG(u,view,w,uid){const front=view!=='back',high=u.socks!=='long',word=u.word||'script',txt=uniWord(u),tr=u.trim,jy=u.jersey;
+ const light=c=>lum(c)>.45,ol=light(jy)!==light(tr)?'none':light(jy)?'#0b0f22':'#f2f0e8',num=(P(S.hO[0])||{num:7}).num||7,nm=((P(S.hO[0])||{}).ln||'').toUpperCase();
+ const J='M66 56 L88 50 Q100 62 112 50 L134 56 L172 88 L156 110 L140 98 L140 182 L60 182 L60 98 L44 110 L28 88 Z',py=high?262:296;
+ const ws=word==='script'?Math.min(34,230/Math.max(4,txt.length)):Math.min(21,150/Math.max(4,txt.length));
+ let pins='',ppins='';if(u.sty==='pin')for(let x=34;x<=166;x+=10)pins+=`<line x1="${x}" y1="40" x2="${x}" y2="190"/>`;for(let x=54;x<=146;x+=8)ppins+=`<line x1="${x}" y1="188" x2="${x}" y2="300"/>`;
+ return`<svg width="${w}" height="${Math.round(w*1.6)}" viewBox="0 0 200 320" role="img" aria-label="Uniform ${front?'front':'back'}" style="display:block">
+ <defs><clipPath id="c${uid}"><path d="${J}"/></clipPath><clipPath id="p${uid}"><path d="M60 190 L140 190 L144 ${py} L106 ${py} L100 216 L94 ${py} L56 ${py} Z"/></clipPath><path id="a${uid}" d="M60 122 Q100 94 140 122" fill="none"/><path id="b${uid}" d="M66 92 Q100 78 134 92" fill="none"/></defs>
+ <path d="M62 40 Q62 6 100 6 Q138 6 138 40 Z" fill="${u.cap}" stroke="#0b0f22" stroke-width="2"/><path d="M100 6 Q118 8 128 40 L138 40 Q138 6 100 6 Z" fill="#000" opacity=".14"/>
+ <path d="M56 40 Q100 50 150 40 L152 47 Q100 58 54 47 Z" fill="${u.cap}" stroke="#0b0f22" stroke-width="2"/>${front?`<text x="100" y="33" text-anchor="middle" font-family="Graduate" font-size="18" fill="${tr}">${esc(txt.charAt(0).toUpperCase())}</text>`:''}
+ <path d="${J}" fill="${jy}" stroke="#0b0f22" stroke-width="2"/>
+ ${pins?`<g clip-path="url(#c${uid})" stroke="${tr}" stroke-width="1.2" opacity=".55">${pins}</g>`:''}
+ ${u.sty==='band'?`<g clip-path="url(#c${uid})" stroke-width="4"><line x1="37" y1="80" x2="54" y2="104" stroke="${tr}"/><line x1="163" y1="80" x2="146" y2="104" stroke="${tr}"/><line x1="33" y1="85" x2="50" y2="108" stroke="${u.cap}"/><line x1="167" y1="85" x2="150" y2="108" stroke="${u.cap}"/></g>`:''}
+ ${u.sty==='piping'?`<g stroke="${tr}" stroke-width="3.5" fill="none" stroke-linecap="round"><path d="M88 51 Q100 63 112 51"/>${front?'<line x1="100" y1="61" x2="100" y2="181"/>':''}<line x1="29" y1="89" x2="44" y2="109"/><line x1="171" y1="89" x2="156" y2="109"/></g>`:''}
+ ${front?'<g fill="#0b0f22" fill-opacity=".35"><circle cx="100" cy="74" r="1.6"/><circle cx="100" cy="96" r="1.6"/><circle cx="100" cy="140" r="1.6"/><circle cx="100" cy="162" r="1.6"/></g>':''}
+ <path d="M100 56 L134 56 L172 88 L156 110 L140 98 L140 182 L100 182 Z" fill="#000" opacity=".07"/>
+ ${front&&(word==='script'||word==='block')?`<text x="100" y="116" text-anchor="middle" font-family="${word==='script'?'Yellowtail':'Graduate'}" font-size="${ws.toFixed(1)}" fill="${tr}" stroke="${ol}" stroke-width=".8" transform="rotate(${word==='script'?-8:0} 100 112)">${esc(word==='block'?txt.toUpperCase():txt)}</text>`:''}
+ ${front&&word==='arched'?`<text font-family="Graduate" font-size="${Math.min(17,140/Math.max(4,txt.length)).toFixed(1)}" fill="${tr}" stroke="${ol}" stroke-width=".6"><textPath href="#a${uid}" startOffset="50%" text-anchor="middle">${esc(txt.toUpperCase())}</textPath></text>`:''}
+ ${front&&word!=='script'?`<text x="76" y="158" text-anchor="middle" font-family="Graduate" font-size="17" fill="${tr}" stroke="${ol}" stroke-width=".5">${num}</text>`:''}
+ ${!front?`${u.noName?'':`<text font-family="Graduate" font-size="11" fill="${tr}"><textPath href="#b${uid}" startOffset="50%" text-anchor="middle">${esc(nm)}</textPath></text>`}<text x="100" y="156" text-anchor="middle" font-family="Graduate" font-size="54" fill="${tr}" stroke="${ol}" stroke-width="1">${num}</text>`:''}
+ <rect x="60" y="182" width="80" height="8" fill="${u.cap}" stroke="#0b0f22" stroke-width="1.5"/>
+ <path d="M60 190 L140 190 L144 ${py} L106 ${py} L100 216 L94 ${py} L56 ${py} Z" fill="${u.pants}" stroke="#0b0f22" stroke-width="2"/>
+ ${pantSty(u)==='pin'?`<g clip-path="url(#p${uid})" stroke="${tr}" stroke-width="1.2" opacity=".55">${ppins}</g>`:''}
+ ${pantSty(u)==='piping'?`<g stroke="${tr}" stroke-width="3.5"><line x1="61" y1="192" x2="57.6" y2="${py}"/><line x1="139" y1="192" x2="142.4" y2="${py}"/></g>`:''}
+ ${high?`<rect x="58" y="262" width="34" height="34" fill="${u.cap}" stroke="#0b0f22" stroke-width="1.5"/><rect x="108" y="262" width="34" height="34" fill="${u.cap}" stroke="#0b0f22" stroke-width="1.5"/><rect x="58" y="272" width="34" height="4" fill="${tr}"/><rect x="108" y="272" width="34" height="4" fill="${tr}"/><rect x="58" y="280" width="34" height="4" fill="${tr}"/><rect x="108" y="280" width="34" height="4" fill="${tr}"/>`:''}
+ <rect x="54" y="296" width="40" height="11" rx="3" fill="#15151b"/><rect x="106" y="296" width="40" height="11" rx="3" fill="#15151b"/></svg>`}
+let uniK='home',uniPart='jersey';
+function hUnis(){const U=uniSet();if(!U[uniK])uniK='home';const u=U[uniK];
+ const school=[...new Set([S.col[0],'#f2f0e8','#111111',...(S.col[1]&&lum(S.col[1])>.15&&lum(S.col[1])<.85?[S.col[1]]:[])])],more=UNI_PAL.filter(c=>!school.includes(c));
+ const field={jersey:'jersey',letters:'trim',pants:'pants',cap:'cap'}[uniPart],cur=u[field];
+ const cname=c=>({'#f2f0e8':'White','#111111':'Black','#e8e2cf':'Cream','#b8bcc8':'Gray'})[c]||(c===S.col[0]?'Primary':'Color');
+ const pb=(on,attr,label,extra='')=>`<button ${attr} style="font:8px 'Press Start 2P',monospace;background:${on?'#ffd23f':'#26305e'};color:${on?'#10142b':'#f6f1e3'};border:3px solid #000;padding:11px 2px;${extra}">${label}</button>`;
+ const grid=n=>`display:grid;grid-template-columns:repeat(${n},minmax(0,1fr));gap:4px`;
+ const colors=`<h3 style="margin:0 0 6px;font-size:9px">${{jersey:'JERSEY COLOR',letters:'LETTERS, NUMBERS &amp; TRIM',pants:'PANTS COLOR',cap:'CAP, BELT &amp; SOCKS'}[uniPart]} · SCHOOL COLORS</h3>
+  <div style="${grid(school.length)};gap:6px;margin-bottom:6px">${school.map(c=>`<button data-c="${c}" aria-label="${cname(c)}" style="background:${c};height:46px;border:3px solid ${cur===c?'#ffd23f':'#000'};${cur===c?'box-shadow:0 0 0 2px #000;':''}color:${lum(c)>.5?'#10142b':'#fff'};font:17px 'VT323',monospace">${cname(c)}${cur===c?' ✓':''}</button>`).join('')}</div>
+  <div style="${grid(8)}">${more.map(c=>`<button data-c="${c}" aria-label="Color ${c}" style="background:${c};height:30px;border:${cur===c?'3px solid #ffd23f':'2px solid #000'}"></button>`).join('')}</div>`;
+ const extra=uniPart==='jersey'?`<h3 style="margin:12px 0 6px;font-size:9px">TRIM</h3><div style="${grid(4)}">${[['solid','NONE'],['piping','PIPING'],['pin','PINS'],['band','BANDS']].map(([k,l])=>pb(u.sty===k,`data-s="${k}"`,l)).join('')}</div>
+  <h3 style="margin:12px 0 6px;font-size:9px">CHEST</h3><div style="${grid(4)}">${pb(u.word==='script',`data-w="script"`,esc(uniWord(u)),"font:17px 'Yellowtail',cursive;padding:6px 2px;overflow:hidden;white-space:nowrap")}${pb(u.word==='block',`data-w="block"`,'BLOCK',"font:12px 'Graduate',serif;padding:9px 2px")}${pb(u.word==='arched',`data-w="arched"`,'ARCH',"font:12px 'Graduate',serif;padding:9px 2px")}${pb(u.word==='none',`data-w="none"`,'NONE')}</div>
+  <label for="uTxt">Chest lettering</label><input id="uTxt" maxlength="12" value="${esc(uniWord(u))}" style="width:100%;box-sizing:border-box">`
+  :uniPart==='pants'?`<h3 style="margin:12px 0 6px;font-size:9px">PANTS STYLE</h3><div style="${grid(3)}">${[['solid','PLAIN'],['piping','PIPING'],['pin','PINS']].map(([k,l])=>pb(pantSty(u)===k,`data-ps="${k}"`,l)).join('')}</div><h3 style="margin:12px 0 6px;font-size:9px">LEGS</h3><div style="${grid(2)}">${pb(u.socks!=='long','data-l="high"','HIGH SOCKS')}${pb(u.socks==='long','data-l="long"','LONG PANTS')}</div>`
+  :uniPart==='letters'?`<h3 style="margin:12px 0 6px;font-size:9px">NAME ON BACK</h3><div style="${grid(2)}">${pb(!u.noName,'data-n="0"','NAME')}${pb(!!u.noName,'data-n="1"','NO NAME')}</div>`:'';
+ const sel=(id,cur,opts)=>`<select id="${id}" style="width:100%">${opts.map(([k,l])=>`<option value="${k}"${cur===k?' selected':''}>${l}</option>`).join('')}</select>`,homeOpts=[['home','Home'],['alt1','Alt 1'],['alt2','Alt 2'],['alt3','Alt 3']];
  $('#hBody').innerHTML=`<div class="card"><h3>UNIFORMS</h3>
- <div class="seg" id="uK">${[['home','HOME'],['away','AWAY'],['alt','ALTERNATE']].map(([k,l])=>`<button data-u="${k}" class="${uniK===k?'on':''}">${l}</button>`).join('')}</div>
- <div class="uni-wrap"><canvas id="uPrev" width="360" height="380"></canvas><div>
- <label>Style</label><div class="seg" id="uS">${UNI_STY.map(([k,l])=>`<button data-s="${k}" class="${u.sty===k?'on':''}">${l}</button>`).join('')}</div>
- ${row('jersey','Jersey')}${row('pants','Pants')}${row('cap','Helmet & cap')}${row('trim','Accent (piping, pinstripes, numbers)')}
- </div></div>
- <label>Wear the alternate</label><div class="seg" id="uA">${[['never','NEVER'],['sun','SUNDAYS'],['mid','MIDWEEK'],['always','EVERY GAME']].map(([k,l])=>`<button data-a="${k}" class="${(S.altUse||'sun')===k?'on':''}">${l}</button>`).join('')}</div>
- <button class="btn alt" id="uReset" style="width:100%;margin-top:10px">RESET ${uniK.toUpperCase()} TO SCHOOL DEFAULT</button></div>`;
- const cv2=$('#uPrev'),c2=cv2.getContext('2d');c2.clearRect(0,0,cv2.width,cv2.height);
- const g=c2.createLinearGradient(0,0,0,cv2.height);g.addColorStop(0,'#2f6b34');g.addColorStop(1,'#4b9a4d');c2.fillStyle=g;c2.fillRect(0,0,cv2.width,cv2.height);c2.fillStyle='#b98654';c2.fillRect(0,cv2.height-46,cv2.width,46);
- drawBatter3D(c2,{...BKF.st,yawP:-28,yawT:-22,yawH:-18,lean:4,bat:[-.35,.25,.9]},cv2.width*.5,cv2.height-18,52,{k:1,...uOpt(u),skin:'#c98b5e',num:1});
- const q=x=>$('#hBody').querySelectorAll(x);
- q('[data-u]').forEach(b=>b.onclick=()=>{uniK=b.dataset.u;hUnis()});
- q('[data-s]').forEach(b=>b.onclick=()=>{u.sty=b.dataset.s;save();hUnis()});
- q('[data-k]').forEach(b=>b.onclick=()=>{u[b.dataset.k]=b.dataset.c;save();hUnis()});
- q('[data-a]').forEach(b=>b.onclick=()=>{S.altUse=b.dataset.a;save();hUnis()});
- $('#uReset').onclick=()=>{S.unis[uniK]=defUnis(S.col[0])[uniK];save();hUnis()};
-}
+ <div style="${grid(5)};margin-bottom:10px">${UNI_KEYS.map(([k,l])=>pb(uniK===k,`data-u="${k}"`,l,'font-size:7px;padding:11px 0')).join('')}</div>
+ <div style="background:#4a5590;border:3px solid #000;box-shadow:3px 3px 0 #000;padding:12px 4px 8px;display:flex;justify-content:center;gap:6px">
+  <div style="text-align:center">${uniSVG(u,'front',150,'f')}<span class="px" style="font-size:7px;color:#e8ebff">FRONT</span></div><div style="text-align:center">${uniSVG(u,'back',150,'b')}<span class="px" style="font-size:7px;color:#e8ebff">BACK</span></div></div>
+ <div style="${grid(4)};margin:10px 0">${[['jersey','JERSEY'],['letters','LETTERS'],['pants','PANTS'],['cap','CAP']].map(([k,l])=>pb(uniPart===k,`data-p="${k}"`,l)).join('')}</div>
+ <div style="background:#1b2246;border:3px solid #000;padding:10px">${colors}${extra}</div>
+ <button class="btn alt" id="uReset" style="width:100%;margin-top:10px">RESET ${UNI_KEYS.find(x=>x[0]===uniK)[1]} TO SCHOOL DEFAULT</button></div>
+ <div class="card"><h3>GAME DAY</h3><p class="dim" style="margin-top:0">Which uniform you wear at home each day, and on the road.</p>
+ <div style="${grid(2)};gap:8px">${[['mid','Midweek'],['fri','Friday'],['sat','Saturday'],['sun','Sunday']].map(([d,l])=>`<div><label for="ud_${d}" style="margin-top:0">${l} (home)</label>${sel('ud_'+d,S.uniDay[d],homeOpts)}</div>`).join('')}
+ <div><label for="ud_road" style="margin-top:0">Road games</label>${sel('ud_road',S.uniRoad||'away',[['away','Away'],['alt1','Alt 1'],['alt2','Alt 2'],['alt3','Alt 3']])}</div></div></div>`;
+ const q=x=>$('#hBody').querySelectorAll(x),re=()=>{save();hUnis()};
+ q('[data-u]').forEach(b=>b.onclick=()=>{uniK=b.dataset.u;hUnis()});q('[data-p]').forEach(b=>b.onclick=()=>{uniPart=b.dataset.p;hUnis()});
+ q('[data-c]').forEach(b=>b.onclick=()=>{u[field]=b.dataset.c;re()});q('[data-s]').forEach(b=>b.onclick=()=>{u.sty=b.dataset.s;re()});
+ q('[data-w]').forEach(b=>b.onclick=()=>{u.word=b.dataset.w;re()});q('[data-l]').forEach(b=>b.onclick=()=>{u.socks=b.dataset.l;re()});q('[data-ps]').forEach(b=>b.onclick=()=>{u.pantSty=b.dataset.ps;re()});q('[data-n]').forEach(b=>b.onclick=()=>{u.noName=b.dataset.n==='1';re()});
+ const t=$('#uTxt');if(t)t.onchange=()=>{u.text=t.value.trim()||null;re()};
+ for(const d of['mid','fri','sat','sun']){const e=$('#ud_'+d);e.onchange=()=>{S.uniDay[d]=e.value;save()}}$('#ud_road').onchange=e=>{S.uniRoad=e.target.value;save()};
+ $('#uReset').onclick=()=>{U[uniK]=defUnis(S.col[0])[uniK];re()}}
 let standConf=null;
 function hStand(){
  if(standConf==null)standConf=S.conf;const st=standings(standConf),rp={};computeRPI().forEach(x=>rp[x.i]=x.rk);
@@ -2513,18 +2569,46 @@ function otherPlayer(p,ti,back){
  ${S.phase!=='off'?tr([YEAR(S.season),esc(cut(TEAMS[ti].n)),YR[p.yr],...rowF(cur)],'cur'):''}${tr(['CAREER','','',...rowF(car)],'car')}</tbody></table></div>
  <div class="row2"><button class="btn alt" id="mBack">BACK TO ${esc(TEAMS[ti].a)}</button><button class="btn" id="mOk">DONE</button></div>`,()=>{});
  $('#mBack').onclick=()=>teamModal(ti,back)}
+/* ---------- recruiting: after the season, like the original, with a bigger class to pick from ----------
+   60 players: high schoolers, JUCO players and transfers. You see their measurables and a range for their overall
+   (wide for high schoolers, tighter for JUCO players, tight for transfers with college stats). One offer per player,
+   paid in program points: he signs or passes on the spot. */
+const posGroup=p=>['LF','CF','RF','OF'].includes(p)?'OF':['1B','2B','SS','3B','IF'].includes(p)?'IF':p;
+const starsOfOv=o=>o>=88?5:o>=82?4:o>=75?3:o>=66?2:1;
+const rcSync=()=>{};
+function measOf(p){const n=()=>gauss();
+ if(p.t==='P'){const dv=p.yr===1?5:2,fb=(p.ars&&p.ars[0]?p.ars[0].v:88)-dv,s2=p.ars&&p.ars[1]?{k:p.ars[1].k,v:p.ars[1].v-dv}:null;
+  return[['FB',String(Math.round(fb))],['SPIN',String(Math.round(clamp(1950+p.stf*5.5+n()*90,1800,2800)/10)*10)],[s2?s2.k:'CH',String(Math.round(s2?s2.v:fb-8))]]}
+ const t60=clamp(7.55-(p.spd-20)*.0165+n()*.07,6.2,7.9),ev=clamp(78+p.pow*.24+n()*2,78,106);
+ if(p.pos==='C')return[['POP',clamp(2.24-p.def*.0035+n()*.03,1.82,2.3).toFixed(2)],['EV',String(Math.round(ev))],['60',t60.toFixed(2)]];
+ const arm=clamp(68+p.def*.23+n()*3,68,98);return[['60',t60.toFixed(2)],['EV',String(Math.round(ev))],[posGroup(p.pos)==='OF'?'OF':'INF',String(Math.round(arm))]]}
+function mkRecruits(){const out=[],RW={hs:12,juco:8,portal:4};
+ const mk=kind=>{const st=kind==='portal'?pick([1,2,2,3,3,3,4,4,5]):kind==='juco'?pick([1,2,2,3,3,4]):pick([1,2,2,3,3,3,4,4,5]),h=R()<.58,yr=kind==='portal'?rint(2,3):kind==='juco'?3:1;
+  const p=h?mkH(st,yr,pick(['C','1B','2B','SS','3B','LF','CF','RF','IF','OF'])):mkP(st,yr,R()<.5?'SP':'RP');
+  if(kind==='juco')p.juco=jucoName(p.home);if(kind==='portal')p.prev=TEAMS[pick(TEAMS.map((_,k)=>k).filter(k=>k!==S.me))].n;
+  makePast(p,S.school,1);const w=RW[kind]+rint(-1,2),tr=OV(p),lo=clamp(tr-Math.round(R()*w),40,99-w);
+  const est=starsOfOv(lo+w/2);out.push({p,stars:est,juco:kind==='juco',portal:kind==='portal',kind,lo,w,m:measOf(p),cost:est*2+(kind==='portal'?2:0),status:null})};
+ for(let i=0;i<34;i++)mk('hs');for(let i=0;i<13;i++)mk('juco');for(let i=0;i<13;i++)mk('portal');
+ return out.sort((a,b)=>(b.lo+b.w/2)-(a.lo+a.w/2))}
+let rcF={k:'all',t:'all'};
 function hRecruit(){
- if(S.phase!=='off'){$('#hBody').innerHTML=`<div class="card"><h3>RECRUITING</h3><p>Recruiting opens when your season ends. High school prospects and transfer portal players will be waiting.</p><p class="dim">Program prestige: <span class="stars">${starStr(prestige())}</span>. Prestige grows with your fanbase, and higher prestige lands higher-rated recruits.</p></div>`;return}
- const full=S.players.length>=ROSTER;
- $('#hBody').innerHTML=`<div class="card"><h3>RECRUITING CLASS</h3><p class="dim" style="margin-top:0">Prestige <span class="stars">${starStr(prestige())}</span> · ${S.players.length}/${ROSTER} on roster. One offer per player. Recruits above your prestige are long shots.</p>
- ${S.recruits.map((r,i)=>{const p=r.p;return`<div class="fac"><div>${ovB(p)} <b>${esc(p.n)}</b> <span class="stars">${starStr(r.stars)}</span><div class="dim" style="font-size:17px">${r.portal?'Transfer portal · from '+esc(p.prev)+' · '+YR[p.yr]:r.juco?'JUCO · '+esc(p.juco)+' · '+YR[p.yr]:'High school · '+esc(p.home)} · ${htStr(p.ht)} ${p.wt} · ${hitLine(p)}</div></div>${r.status?`<span class="px" style="font-size:9px;color:${r.status==='yes'?'var(--grn)':'var(--red)'}">${r.status==='yes'?'SIGNED':'PASSED'}</span>`:`<button class="btn sm" data-r="${i}" ${S.pp<r.cost||full?'disabled':''}>${r.cost} PP</button>`}</div>`}).join('')}</div>`;
- $('#hBody').querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{
-  const r=S.recruits[+b.dataset.r];if(S.pp<r.cost||r.status)return;S.pp-=r.cost;
-  const ch=clamp(.55+(prestige()-r.stars)*.17+(S.fac.stadium-1)*.04,.08,.95);
-  if(R()<ch){r.status='yes';S.players.push(r.p);syncOrders()}else r.status='no';
-  save();renderHub();
- });
-}
+ if(S.phase!=='off'){$('#hBody').innerHTML=`<div class="card"><h3>RECRUITING</h3><p>Recruiting opens when your season ends: about 60 high schoolers, JUCO players and transfers will be waiting.</p><p class="dim">Program prestige: <span class="stars">${starStr(prestige())}</span>. Prestige grows with your fanbase, and higher prestige lands higher-rated recruits.</p></div>`;return}
+ if(!(S.recruits||[]).some(r=>r.m))S.recruits=mkRecruits();
+ const full=S.players.length>=ROSTER,seg=(id,opts,cur)=>`<div class="seg" data-rf="${id}" style="margin-bottom:4px">${opts.map(([v,l])=>`<button data-v="${v}" class="${cur===v?'on':''}">${l}</button>`).join('')}</div>`;
+ const L=S.recruits.map((r,i)=>[r,i]).filter(([r])=>(rcF.k==='all'||r.kind===rcF.k)&&(rcF.t==='all'||r.p.t===rcF.t));
+ const oc=o=>o>=90?'#3fc46b':o>=80?'#9bd94a':o>=70?'#ffd23f':o>=60?'#ff9a3c':'#ff6b5a';
+ $('#hBody').innerHTML=`<div class="card"><h3>RECRUITING CLASS</h3><p class="dim" style="margin-top:0">Prestige <span class="stars">${starStr(prestige())}</span> · ${S.players.length}/${ROSTER} on roster · ${S.pp} PP. One offer per player. Recruits above your prestige are long shots. The overall is a range: wide for high schoolers, tighter for JUCO players, tight for transfers.</p>
+ ${seg('k',[['all','ALL'],['hs','HIGH SCHOOL'],['juco','JUCO'],['portal','PORTAL']],rcF.k)}${seg('t',[['all','ALL'],['H','HITTERS'],['P','PITCHERS']],rcF.t)}
+ ${L.map(([r,i])=>{const p=r.p,mid=r.lo+r.w/2;return`<div class="fac" style="align-items:flex-start"><div style="flex:1;min-width:0"><div><b class="ovb" style="background:${oc(mid)}">${r.lo}-${r.lo+r.w}</b> <b>${esc(p.n)}</b> <span class="stars">${starStr(r.stars)}</span></div>
+  <div class="dim" style="font-size:16px">${p.pos} · ${r.portal?'Transfer portal · from '+esc(p.prev)+' · '+YR[p.yr]:r.juco?'JUCO · '+esc(p.juco)+' · '+YR[p.yr]:'High school · '+esc(p.home)} · ${htStr(p.ht)} ${p.wt}</div>
+  <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:3px">${r.m.map(([k,v])=>`<span style="background:#10142b;border:2px solid #3a4370;padding:0 5px;font-size:16px"><span class="dim">${k}</span> ${v}</span>`).join('')}</div></div>
+  ${r.status?`<span class="px" style="font-size:9px;color:${r.status==='yes'?'var(--grn)':'var(--red)'}">${r.status==='yes'?'SIGNED':'PASSED'}</span>`:`<button class="btn sm" data-r="${i}" ${S.pp<r.cost||full?'disabled':''}>${r.cost} PP</button>`}</div>`}).join('')}</div>`;
+ $('#hBody').querySelectorAll('[data-rf]').forEach(sg=>sg.querySelectorAll('button').forEach(b=>b.onclick=()=>{rcF[sg.dataset.rf]=b.dataset.v;hRecruit()}));
+ $('#hBody').querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{const r=S.recruits[+b.dataset.r];if(S.pp<r.cost||r.status||S.players.length>=ROSTER)return;S.pp-=r.cost;
+  const ch=clamp(.55+(prestige()-r.stars)*.17+(S.fac.stadium-1)*.04,.08,.95);if(R()<ch){r.status='yes';S.players.push(r.p);syncOrders()}else r.status='no';save();renderHub()})}
+
+
+
 
 
 /* ---------- hitting tuner ---------- */
@@ -2762,7 +2846,7 @@ const h2hCode=wk=>wk.w*10+(wk.mid?0:wk.g);
 const h2hRowFor=wk=>{const hm=wk.h?S.me:wk.t,aw=wk.h?wk.t:S.me;return H2H.rows.find(r=>r.week===h2hCode(wk)&&r.home_ti===hm&&r.away_ti===aw)};
 const h2hDesc=st=>st?`${st.top?'Top':'Bottom'} ${ord(st.inn)}`:'Top 1st';
 function h2hBanner(){const el=$('#h2hBox');if(!el||!S.online)return;const me=ON.sess&&ON.sess.user.id,lw=S.lgWeek??0;
- const mine=H2H.rows.filter(r=>r.turn===me&&r.status!=='final'&&Math.floor(r.week/10)>=lw);
+ const mine=H2H.rows.filter(r=>r.turn===me&&r.status!=='final'&&Math.floor(r.week/10)>=lw&&(r.week<1000||(S.phase==='post'&&S.postOpp&&S.postOpp.code===r.week)));
  const wk=S.phase==='season'?S.sched[S.week]:null,vsF=wk&&wk.r==null&&H2H.hum[wk.t]!=null&&wk.w<=lw;
  let h='';
  for(const r of mine){const oti=r.home===me?r.away_ti:r.home_ti,side=r.home===me?'h':'a',os=side==='h'?'a':'h',st=r.state;
@@ -2821,6 +2905,12 @@ async function h2hHalfDone(walk){const H=G.h2h;if(H.done)return;H.done=1;const s
 // both coaches apply a finished head-to-head game to their own season: record, standings, pitchers' lines and arm fatigue
 function h2hApplyFinal(r){if(!r||!r.state||!r.state.final||!S.online)return;S.h2hDone=S.h2hDone||[];if(S.h2hDone.includes(r.id))return;
  const me=ON.sess.user.id,side=r.home===me?'h':'a',os=side==='h'?'a':'h',w=Math.floor(r.week/10),g=r.week%10,st=r.state;
+ if(r.week>=1000){S.h2hDone.push(r.id);const us=st.final[side],them=st.final[os],win=us>them,oti=side==='h'?r.away_ti:r.home_ti;
+  for(const id in st.box[side].pit){const p=P(+id),x=st.box[side].pit[id];if(!p)continue;p.st.o+=x.o;p.st.r+=x.r;p.st.h+=x.h;p.st.bb+=x.bb;p.st.k+=x.k;p.st.g++;p.lastPC=x.pc;p.en=Math.max(0,enOf(p)-x.pc*1.25)}
+  for(const id in st.box[side].bat){const p=P(+id);if(p)p.st.g++}
+  if(win){S.pp+=7;S.fans=clamp(S.fans+5,0,100)}
+  S.recent.unshift(`${win?'W':'L'} ${us}–${them} vs ${TEAMS[oti].n} (head-to-head) · ${STAGES[Math.floor((r.week-1000)/200)]}`);S.recent=S.recent.slice(0,6);
+  LGP.hh[r.week]={w:win?S.me:oti,l:win?oti:S.me,sc:[Math.max(us,them),Math.min(us,them)]};lgPostRecalc();save();return}
  const wk=S.sched.find(x=>x.w===w&&(g===0?x.mid:x.g===g)&&x.t===(side==='h'?r.away_ti:r.home_ti));S.h2hDone.push(r.id);if(!wk||wk.r!=null){save();return}
  const us=st.final[side],them=st.final[os],win=us>them;wk.r=[us,them];if(win)S.w++;else S.l++;
  result(S.me,wk.t,win,wk.h,wk.c);
@@ -2871,27 +2961,27 @@ function lgSync(l){const W=l.world;if(!W||!S||!S.online)return false;const befor
  while(S.week<S.sched.length&&S.sched[S.week].r!=null)S.week++;
  if(simmed)S.recent.unshift(`${simmed} of your game${simmed>1?'s were':' was'} simmed when the week advanced`);
  if(ch&&before>=0&&W.week<=12)makePoll(`AP TOP 25 · WEEK ${W.week}`);
- if(S.phase==='season'&&S.week>=S.sched.length&&W.week>=12){const n=endRegular();if(n)S.recent.unshift(n)}
  save();return ch||simmed>0}
 let lgLast=0,lgW=null,lgStatHtml='';
 async function lgRefresh(force){if(!S||!S.online||!onCfg()||!ON.sess)return;if(!force&&Date.now()-lgLast<20000)return;lgLast=Date.now();
  try{const lt=(await sbRaw(`/rest/v1/leagues?select=week,status&id=eq.${S.online.lid}`)||[])[0];if(!lt)throw new Error('League not found');
-  const l=lt.week!==S.lgWeek||force||!lgW?await lgFetch(S.online.lid):{id:S.online.lid,world:null,week:lt.week};if(l.world)lgW=l.world;const ch=l.world?lgSync(l):false;const el=$('#lgStat');
+  const l=lt.week!==S.lgWeek||force||!lgW||lt.week>=12?await lgFetch(S.online.lid):{id:S.online.lid,world:null,week:lt.week};if(l.world)lgW=l.world;const ch=l.world?lgSync(l):false;const el=$('#lgStat');
   const rows=await sbRaw(`/rest/v1/league_members?select=user_id,ti,coach,team&league_id=eq.${l.id}`)||[];
   H2H.hum={};H2H.snap={};H2H.coach={};for(const m of rows){if(m.ti===S.me)continue;H2H.hum[m.ti]=m.user_id;H2H.coach[m.ti]=m.coach;if(m.team&&m.team.snap)H2H.snap[m.ti]=m.team.snap}
   const me=ON.sess.user.id;H2H.rows=await sbRaw(`/rest/v1/games?select=*&league_id=eq.${l.id}&season=eq.${S.season}&or=(home.eq.${me},away.eq.${me})`).catch(()=>[])||[];
   for(const r of H2H.rows)if(r.status==='final')h2hApplyFinal(r);
+  const pch=l.world?await lgPostPull(l,rows):false;
   if(Date.now()-lgPushAt>120000||S.lgPending)lgPushTeam();
   if(!$('#hub').hidden&&tab==='home')h2hBanner();
   if(lgW&&lgW.week===S.lgWeek){const W=lgW,w=W.week;lgStatHtml=w>=12?'':rows.map(m=>{const need=lgSchedFor(m.ti,W).filter(g=>g.w===w).length,done=Object.keys((m.team&&m.team.res)||{}).filter(k=>k.startsWith(w+'-')).length;return`${esc(TEAMS[m.ti].a)} (${esc(m.coach)}): ${Math.min(done,need)}/${need} played`}).join(' · ');const e2=$('#lgStat');if(e2)e2.innerHTML=lgStatHtml}
-  if(ch&&!$('#hub').hidden)renderHub()}catch(e){const el=$('#lgStat');if(el)el.textContent=e.message}}
+  if((ch||pch)&&!$('#hub').hidden&&$('#modal').hidden&&!G)renderHub()}catch(e){const el=$('#lgStat');if(el)el.textContent=e.message}}
 function lgWaitMsg(){modal(`<h3>WEEK ${(S.lgWeek??0)+1} IS DONE</h3><p>You've played all of your games this week. The next week opens when the commissioner advances the league.</p><button class="btn" id="mOk" style="width:100%">OK</button>`,()=>{})}
 async function lgReport(wk,score){if(!S.online)return;S.lgRes=S.lgRes||{};S.lgRes[`${wk.w}-${wk.mid?0:wk.g}`]=score;save();await lgPushTeam()}
 function lgSnap(){const H=lineup().map(p=>({id:p.id,n:p.n,pos:posOf(p),hand:p.hand,sk:p.sk,con:p.con,pow:p.pow,spd:p.spd,def:p.def,num:p.num,ht:p.ht,wt:p.wt}));
  const Pp=S.pO.map(P).filter(Boolean).map(p=>({id:p.id,n:p.n,pos:p.pos,th:p.th,slot:p.slot,sk:p.sk,stf:p.stf,ctl:p.ctl,sta:p.sta,ars:p.ars,role:roleOf(p),num:p.num,ht:p.ht,wt:p.wt}));return{hit:H,pit:Pp}}
 let lgPushAt=0;
 async function lgPushTeam(){if(!S||!S.online||!ON.sess)return;lgPushAt=Date.now();
- try{await sbRaw(`/rest/v1/league_members?league_id=eq.${S.online.lid}&user_id=eq.${ON.sess.user.id}`,{method:'PATCH',body:{team:{res:S.lgRes||{},season:S.season,snap:lgSnap()}},headers:{Prefer:'return=minimal'}});S.lgPending=0}catch(e){S.lgPending=1}}
+ try{await sbRaw(`/rest/v1/league_members?league_id=eq.${S.online.lid}&user_id=eq.${ON.sess.user.id}`,{method:'PATCH',body:{team:{res:S.lgRes||{},season:S.season,snap:lgSnap(),post:S.lgPost||{}}},headers:{Prefer:'return=minimal'}});S.lgPending=0}catch(e){S.lgPending=1}}
 // start a league career for your school from the league's world (works on day one or any week after)
 function lgCareer(l,ti){const W=l.world;newCareer(ti);
  S.online={lid:l.id,code:l.code,name:l.name,cm:l.commish===ON.sess.user.id};S.lgSeed=W.seed;S.rat=W.rat.slice();
@@ -2913,9 +3003,116 @@ async function lgAdvanceUI(){if(!S.online||!S.online.cm)return;modal(`<h3>ADVANC
   <p id="onMsg" class="dim"></p><div class="row2"><button class="btn alt" id="mOk">CANCEL</button><button class="btn tc" id="lgGo">ADVANCE</button></div>`,()=>{});
   $('#lgGo').onclick=async()=>{onBusy('Playing out the week…');try{const L=await lgFetch(l.id);if(L.world.week!==w)throw new Error('The week already moved. Refresh.');
    const reports={};for(const m of rows)reports[m.ti]=(m.team&&m.team.res)||{};
-   const W2=withSeed(hash3(L.world.seed,w,99),()=>lgSimWeek(L.world,reports));
+   const W2=withSeed(hash3(L.world.seed,w,99),()=>lgSimWeek(L.world,reports));if(W2.week>=12&&!W2.post)W2.post=lgMakePost(W2,rows.map(m=>m.ti));
    await sbRaw(`/rest/v1/leagues?id=eq.${l.id}`,{method:'PATCH',body:{world:W2,week:W2.week,updated_at:new Date().toISOString()},headers:{Prefer:'return=minimal'}});
    L.world=W2;lgSync(L);notify('week',{league_id:l.id});closeModal();renderHub();lgLast=0;lgRefresh(true)}catch(e){onErr(e)}}}catch(e){onErr(e)}}
+/* ---------- online postseason: one shared NCAA bracket for the whole league ----------
+   Nothing waits on a calendar. Every phone replays the same bracket from what is known:
+   computer-vs-computer games are simmed with the same seed everywhere, a coach's games against the computer come from his reports,
+   two coaches meet in a head-to-head game, and the commissioner can sim any game that is stuck.
+   A game opens as soon as both teams are known, so one slow regional never holds up the rest. */
+const PK=(s,k,n)=>1000+s*200+k*10+n;// games-table code for bracket game n of board k in stage s
+const LGP={W:null,rep:{},hh:{},pend:[],hum:new Set(),mk:0};
+function lgMakePost(W,hum){const keep={me:S.me,tr:S.tr,rat:S.rat};S.me=-1;S.tr=W.tr;S.rat=W.rat;
+ try{const f=tourField();return{field:f.order,seed:f.seed,nat:f.nat,auto:f.champs,hum:[...new Set(hum)],forced:{},rs:hash3(W.seed,777,W.season||1)}}finally{Object.assign(S,keep)}}
+// designated home team: the regional host at his park, the super host, then the better national seed in Omaha
+function lgPostHome(T,s,k,g){const[a,c]=g;if(s===0){const h=T.regs[k].host;if(g.includes(h))return h}else if(s===1){const b=T.sups[k];if(b&&g.includes(b.t[0]))return b.t[0]}
+ const ka=(T.nat[a]||99)*10+(T.seed[a]||9),kc=(T.nat[c]||99)*10+(T.seed[c]||9);return ka<=kc?a:c}
+function lgReplay(post,W,rep,hh){const hum=new Set(post.hum),f=post.field,nat=post.nat;
+ const T={online:1,field:f,seed:post.seed,nat,auto:post.auto,stage:0,regs:[],sups:[],cws:[],fin:null,champ:null,sc:{}},pend=[];
+ for(let k=0;k<16;k++)T.regs.push({t:[f[k],f[31-k],f[32+k],f[63-k]],r:[],host:f[k]});
+ const run=(b,s,k)=>{let g;while(g=bNext(b)){const n=b.r.length,key=`${s}.${k}.${n}`,code=PK(s,k,n);let win=null,sc=null;
+   const fz=post.forced&&post.forced[key];
+   if(fz&&g.includes(fz.w)){win=fz.w;sc=fz.sc}
+   else if(!hum.has(g[0])&&!hum.has(g[1])){const h=lgPostHome(T,s,k,g),o=h===g[0]?g[1]:g[0];win=withSeed(hash3(post.rs,code,g[0]*997+g[1]),()=>R()<pW(W.rat,h,o,true))?h:o}
+   else{for(const ti of g){const x=hum.has(ti)&&rep[ti]&&rep[ti][key];if(x&&g.includes(x[0])&&g.includes(x[1])){win=x[0];sc=[x[2],x[3]];break}}
+    if(win==null){const x=hh[code];if(x&&g.includes(x.w)&&g.includes(x.l)){win=x.w;sc=x.sc}}}
+   if(win==null){pend.push({s,k,n,key,code,g,home:lgPostHome(T,s,k,g)});return}
+   bRes(b,win,win===g[0]?g[1]:g[0]);if(sc)T.sc[key]=sc}};
+ T.regs.forEach((b,k)=>run(b,0,k));
+ const rw=T.regs.map(deChamp);
+ for(let k=0;k<8;k++){const a=rw[k],c=rw[15-k];if(a==null||c==null){T.sups[k]=null;continue}
+  const[x,y]=(nat[a]||99)<=(nat[c]||99)?[a,c]:[c,a];T.sups[k]={bo:1,t:[x,y],w:[0,0],r:[],src:[k,15-k]};run(T.sups[k],1,k)}
+ const sw=T.sups.map(b=>b?boChamp(b):null);
+ [[0,7,3,4],[1,6,2,5]].forEach((grp,k)=>{const t=grp.map(j=>sw[j]);if(t.some(x=>x==null)){T.cws[k]=null;return}
+  t.sort((a,c)=>(nat[a]||99)-(nat[c]||99));T.cws[k]={t,r:[]};run(T.cws[k],2,k)});
+ const cw=T.cws.map(b=>b?deChamp(b):null);
+ if(cw.every(x=>x!=null)){T.fin={bo:1,t:cw,w:[0,0],r:[]};run(T.fin,3,0);T.champ=boChamp(T.fin)}
+ T.stage=T.champ!=null?4:T.regs.some(b=>deChamp(b)==null)?0:T.sups.some(b=>!b||boChamp(b)==null)?1:T.cws.some(b=>!b||deChamp(b)==null)?2:3;
+ return{T,pend}}
+// where your season stands in the shared bracket: your next game, a head-to-head with a friend, waiting, or out
+function lgPostRecalc(){const W=LGP.W;if(!W||!W.post||S.phase!=='post')return;
+ const rep={...LGP.rep};rep[S.me]=S.lgPost||{};const{T,pend}=lgReplay(W.post,W,rep,LGP.hh);LGP.pend=pend;LGP.hum=new Set(W.post.hum);
+ const mine=[[3,0,T.fin],...T.cws.map((b,k)=>[2,k,b]),...T.sups.map((b,k)=>[1,k,b]),...T.regs.map((b,k)=>[0,k,b])].find(x=>x[2]&&x[2].t.includes(S.me));
+ T.my=mine?[mine[0],mine[1]]:null;T.champNewsDone=S.tour&&S.tour.champNewsDone;S.tour=T;
+ const out=r=>{if(!S.lgOutRec){S.history.push({s:S.season,r});S.lgOutRec=1}S.postOpp={pending:true,out:r}};
+ const mp=pend.find(p=>p.g.includes(S.me));
+ if(!T.my)out('Missed the NCAA Tournament');
+ else if(mp){const opp=mp.g[0]===S.me?mp.g[1]:mp.g[0];
+  if(LGP.hum.has(opp))S.postOpp={pending:true,h2h:1,opp,code:mp.code,key:mp.key,s:mp.s,home:mp.home};
+  else S.postOpp={...team(opp),o:clamp(W.rat[opp]+mp.s*2,40,88),h:mp.home===S.me,g:mp.g,key:mp.key,code:mp.code,s:mp.s}}
+ else{const b=curB();if(b.bo?bChamp(b)!=null&&bChamp(b)!==S.me:myLosses(b)>=2)out('Lost in the '+STAGES[T.my[0]]);else if(T.champ!==S.me)S.postOpp={pending:true,wait:1}}
+ if(T.champ!=null&&!S.lgDone){S.lgDone=1;
+  if(T.champ===S.me){S.titles++;S.pp+=12;S.fans=clamp(S.fans+15,0,100);S.history.push({s:S.season,r:'National Champions'})}
+  champNews();S.postOpp=null;seasonOver()}
+ if(S.postOpp&&S.postOpp.h2h)lgPostH2H(false)}
+// a game you played against the computer goes into the bracket for everyone
+function lgPostResult(win,line){const p=S.postOpp,opp=G.opp.ti,was=p.s;
+ S.lgPost=S.lgPost||{};S.lgPost[p.key]=win?[S.me,opp,G.sc.us,G.sc.them]:[opp,S.me,G.sc.them,G.sc.us];
+ S.recent.unshift(line+' · '+STAGES[was]);lgPushTeam();lgPostRecalc();const q=S.postOpp;
+ if(S.phase!=='post'){if(S.tour.champ===S.me)return'NATIONAL CHAMPIONS!';const h=S.history[S.history.length-1];return`Season over. ${h&&h.s===S.season?h.r:'Eliminated'}. ${TEAMS[S.tour.champ].n} won the national title.`}
+ if(!q)return'';if(q.out)return`Season over. ${q.out}.`;
+ const b=curB(),ln=b&&!b.bo?myLosses(b):0;
+ if(!q.pending)return q.s>was?`Advancing to the ${STAGES[q.s]}!`:b&&b.bo?`Series: ${S.school} ${b.w[b.t[0]===S.me?0:1]}–${b.w[b.t[0]===S.me?1:0]}`:ln?'One loss. Lose again and you go home.':'Still unbeaten in the bracket.';
+ if(q.h2h)return`Next up: ${H2H.coach[q.opp]||'your friend'}'s ${TEAMS[q.opp].n}, head-to-head.`;
+ return(T=>T.my&&T.my[0]>was?`Advancing to the ${STAGES[T.my[0]]}! `:'')(S.tour)+'Your next game opens as soon as the other games it depends on are played.'}
+// start (or quietly auto-start) a head-to-head bracket game against a friend
+let lgH2HBusy=0;
+async function lgPostH2H(loud){const p=S.postOpp;if(!p||!p.h2h||lgH2HBusy||!ON.sess)return;const me=ON.sess.user.id,fu=H2H.hum[p.opp];
+ const hm=p.home,aw=hm===S.me?p.opp:S.me;if(H2H.rows.some(r=>r.week===p.code&&r.home_ti===hm&&r.away_ti===aw))return;if(!fu){if(loud)modal(`<h3>CAN'T START YET</h3><p>${esc(TEAMS[p.opp].n)}'s coach isn't in the league anymore. The commissioner can sim this game from STUCK GAMES.</p><button class="btn" id="mOk">OK</button>`,()=>{});return}
+ lgH2HBusy=1;const init={inn:1,top:true,sc:{h:0,a:0},bi:{h:0,a:0},line:{h:[],a:[]},pit:{h:{},a:{}},box:{h:{pit:{},bat:{}},a:{pit:{},bat:{}}},last:'',final:null};
+ try{await lgPushTeam();const r=await sbRaw('/rest/v1/games',{method:'POST',body:{league_id:S.online.lid,season:S.season,week:p.code,home:hm===S.me?me:fu,away:hm===S.me?fu:me,home_ti:hm,away_ti:aw,state:init,turn:hm===S.me?fu:me,status:'live'},headers:{Prefer:'return=representation'}});
+  const row=(r||[])[0];if(row){H2H.rows.push(row);if(row.turn!==me)notify('turn',{game_id:row.id})}}
+ catch(e){/* the other coach's phone already made it */lgLast=0}
+ lgH2HBusy=0;if(!$('#hub').hidden&&tab==='home')renderHub()}
+// the home-screen card while you wait in the bracket
+function lgPostCard(){const p=S.postOpp,T=S.tour,nm=i=>`${esc(TEAMS[i].n)}${LGP.hum.has(i)&&H2H.coach[i]?` (${esc(H2H.coach[i])})`:i===S.me?' (you)':''}`;
+ if(S.phase==='season')return`<div class="card"><h3>REGULAR SEASON DONE</h3><p>${S.w}-${S.l}. The NCAA field of 64 comes out for the whole league when the commissioner advances the last week.</p></div>`;
+ const waitList=()=>{const ws=LGP.pend.filter(x=>!x.g.includes(S.me)&&x.g.some(i=>LGP.hum.has(i)));return ws.length?`<p class="dim" style="margin-bottom:0">Games waiting on a coach: ${ws.map(x=>`${nm(x.g[0])} vs ${nm(x.g[1])} · ${STAGES[x.s]}`).join('; ')}</p>`:''};
+ const br='<button class="btn alt" id="lpBr" style="width:100%;margin-top:8px">SEE THE BRACKET</button>';
+ if(!p)return`<div class="card"><h3>NCAA TOURNAMENT</h3><p>Loading the bracket…</p>${br}</div>`;
+ if(p.out)return`<div class="card"><h3>${p.out.startsWith('Missed')?'NO BID THIS YEAR':'ELIMINATED'}</h3><p class="px" style="font-size:11px;line-height:1.8;color:var(--acc)">${esc(p.out)}</p><p>The rest of the league's bracket keeps going. Your offseason starts when a national champion is crowned.</p>${waitList()}${br}</div>`;
+ if(p.h2h){const hm=p.home,aw=hm===S.me?p.opp:S.me,r=H2H.rows.find(x=>x.week===p.code&&x.home_ti===hm&&x.away_ti===aw),me=ON.sess&&ON.sess.user.id;
+  return`<div class="card" style="border-color:var(--acc)"><h3>NCAA ${STAGES[p.s].toUpperCase()} · HEAD-TO-HEAD</h3><div class="next">${abBox(TEAMS[p.opp].a,TEAMS[p.opp].c,true)}<div><div class="vs">${hm===S.me?'HOME VS':'AWAY AT'}</div><div class="opp">${esc(TEAMS[p.opp].n)}</div><div>Coach ${esc(H2H.coach[p.opp]||'your friend')}</div></div></div>
+  ${!r?`<p>You two meet in the bracket. ${aw===S.me?'You bat first.':'He bats first.'}</p><button class="btn tc" id="lpNew" style="width:100%">START GAME</button>`:r.status==='final'?'<p class="dim">Final is in. Updating the bracket…</p>':r.turn===me?'<p>Your turn. Tap BAT NOW below.</p>':`<p class="dim">${h2hDesc(r.state)} · waiting on him to bat. You'll get an alert when it's your turn.</p>`}${br}</div>`}
+ const b=curB(),nx=T&&T.my?T.my[0]:0;
+ return`<div class="card"><h3>NCAA TOURNAMENT · WAITING</h3><p>${b&&bChamp(b)===S.me?`You won the ${STAGES[nx]}! `:''}Your next game opens as soon as the games it depends on are played. Computer games sim instantly, so you only ever wait on a friend.</p>${waitList()}${br}</div>`}
+// commissioner: sim any bracket game that is stuck waiting on a coach
+async function lgStuckUI(){const ps=LGP.pend.filter(x=>x.g.some(i=>LGP.hum.has(i)));
+ const nm=i=>`${esc(TEAMS[i].n)}${LGP.hum.has(i)&&H2H.coach[i]?` (${esc(H2H.coach[i])})`:i===S.me?' (you)':''}`;
+ modal(`<h3>STUCK GAMES</h3>${ps.length?ps.map((x,j)=>`<div class="msg">${nm(x.g[0])} vs ${nm(x.g[1])}<br><span class="dim">${STAGES[x.s]} · game ${x.n+1}</span><button class="btn alt" data-fz="${j}" style="width:100%;margin-top:6px">SIM THIS GAME</button></div>`).join(''):'<p class="dim">No bracket games are waiting on a coach right now.</p>'}
+ <p class="dim">Simming a game decides it for everyone, even if it was half played.</p><p id="onMsg" class="dim"></p><button class="btn" id="mOk" style="width:100%">CLOSE</button>`,()=>{});
+ $('#mBody').querySelectorAll('[data-fz]').forEach(el=>el.onclick=async()=>{if(el.dataset.arm!=='1'){el.dataset.arm='1';el.textContent='TAP AGAIN TO SIM IT';return}
+  const x=ps[+el.dataset.fz];onBusy('Simming…');
+  try{const L=await lgFetch(S.online.lid),W=L.world;if(!W.post)throw new Error('No bracket yet.');W.post.forced=W.post.forced||{};
+   if(!W.post.forced[x.key]){const h=x.home,o=h===x.g[0]?x.g[1]:x.g[0];const hw=withSeed(hash3(W.post.rs,x.code,4242),()=>R()<pW(W.rat,h,o,true)),a=withSeed(hash3(W.post.rs,x.code,99),()=>rint(3,10)),c=withSeed(hash3(W.post.rs,x.code,98),()=>rint(0,a-1));
+    W.post.forced[x.key]={w:hw?h:o,sc:[a,c]};
+    await sbRaw(`/rest/v1/leagues?id=eq.${L.id}`,{method:'PATCH',body:{world:W,updated_at:new Date().toISOString()},headers:{Prefer:'return=minimal'}})}
+   closeModal();lgLast=0;await lgRefresh(true);renderHub()}catch(e){onErr(e)}})}
+// bring the bracket up to date from the league: world (field and sims), coaches' reports, finished head-to-head games
+async function lgPostPull(l,rows){const W=l.world;if(!W)return false;LGP.W=W;
+ if(W.week>=12&&!W.post&&S.online.cm&&!LGP.mk){LGP.mk=1;try{W.post=lgMakePost(W,rows.map(m=>m.ti));await sbRaw(`/rest/v1/leagues?id=eq.${l.id}`,{method:'PATCH',body:{world:W,updated_at:new Date().toISOString()},headers:{Prefer:'return=minimal'}})}catch(e){W.post=null;LGP.mk=0}}
+ if(!W.post)return false;
+ LGP.rep={};for(const m of rows)if(m.team&&m.team.post&&(m.team.season==null||m.team.season===S.season))LGP.rep[m.ti]=m.team.post;
+ const gs=await sbRaw(`/rest/v1/games?select=week,home_ti,away_ti,state,status&league_id=eq.${l.id}&season=eq.${S.season}&week=gte.1000&status=eq.final`).catch(()=>null);
+ if(gs){LGP.hh={};for(const r of gs){const f=r.state&&r.state.final;if(!f)continue;const hw=f.h>f.a;LGP.hh[r.week]={w:hw?r.home_ti:r.away_ti,l:hw?r.away_ti:r.home_ti,sc:hw?[f.h,f.a]:[f.a,f.h]}}}
+ if(S.phase==='season'&&S.week>=S.sched.length){makePoll('FINAL REGULAR-SEASON AP TOP 25');S.phase='post';S.lgPost={};S.lgOutRec=0;S.lgDone=0;S.tour=null;
+  lgPostRecalc();const T=S.tour,sd=T&&T.my?T.seed[S.me]:0;
+  S.recent.unshift(T&&T.my?`NCAA bid! You're the ${sd} seed in the ${TEAMS[T.regs[T.my[1]].host].n} Regional.`:'Missed the NCAA field of 64.');
+  S.news.unshift({id:Date.now()+R(),t:`NCAA TOURNAMENT FIELD OF 64 · ${YEAR(S.season)}`,html:fieldHTML(),me:null,season:S.season,seen:false});save();return true}
+ if(S.phase!=='post')return false;
+ const sig=()=>JSON.stringify([S.postOpp,S.tour&&[S.tour.regs,S.tour.sups,S.tour.cws,S.tour.fin].map(x=>JSON.stringify(x).length)]),before=sig();
+ lgPostRecalc();save();return sig()!==before}
 // tap any team anywhere in the hub (standings, schedule, polls, RPI) to open its page
 $('#hBody').addEventListener('click',e=>{const el=e.target.closest('[data-team]');if(el)teamModal(+el.dataset.team)});
 $('#mBody').addEventListener('click',e=>{const el=e.target.closest('tr[data-team]');if(el)teamModal(+el.dataset.team)});
@@ -2940,11 +3137,13 @@ function migrate(){let ch=0;const all=[...S.players,...(S.recruits||[]).map(r=>r
  if(!S.roles){setRoles();ch=1}
  if(!S.statFix){if(S.stars&&S.phase!=='off')mkStars();S.statFix=1;ch=1}
  if(!S.lgSeed){S.lgSeed=rint(1,1e9);ch=1}
+ if(S.rc){delete S.rc;ch=1}
+ if(S.rec){delete S.rec;ch=1}if(S.phase==='off'&&!(S.recruits||[]).some(r=>r.m||r.status)){S.recruits=mkRecruits();ch=1}
  // new velocity scale: every arm on the staff gets re-graded to his program's level, keeping the same pitches
  if(!S.velo2){for(const p of all)if(p.t==='P'&&p.ars&&p.ars.length){const nf=fbVel(p,S.me),d=nf-p.ars[0].v-(p.ars[0].k==='SI'?-1:0);p.ars.forEach(a=>a.v=Math.min(99,a.v+d))}S.velo2=1;ch=1}
  if(ch)save()}
 titleLoop();
-window.__ob={get G(){return G},vt:{leaders,confMid,postVenue,postHome,h2hCreate,h2hPlay,lgRefresh,H2H,simAB,parkBG,parkFor,sceneOf,OV,ovr,newGame,TEAMS,newCareer,velBase,roleOf,P,bestPen,penSpot,setRoles},ss:()=>startSteal(),get S(){return S},L:{computeRPI,result,resetLeague,pWin},pm:id=>playerModal(id),gp:(a,b)=>groundPick(a,b),rch:a=>{const dv=[Math.sin(a*Math.PI/180),Math.cos(a*Math.PI/180)];for(const k of IFK)for(let d=40;d<=150;d+=3){const q=[dv[0]*d,dv[1]*d];if(runT(d2(FP(k),q),k)<=(d/88)*GS+.05-.05*GS)return true}return false},gaps:()=>{const pl=G.play||G.lastPlay;if(!pl)return null;const out=[];const T=pl.end||8;let prev=null;for(let t=0;t<=T;t+=.02){const b=ballAt(pl,t);if(prev){const d=Math.hypot(b[0]-prev[0],b[1]-prev[1]);if(d>9){const sg=pl.segs.find(x=>t<=x.b);out.push([+t.toFixed(2),+d.toFixed(1),sg&&sg.k])}}prev=b}for(const r of pl.runners||[]){let pv=null;for(let t=0;t<=T;t+=.02){const v=lerpK(r.k,t);if(pv!=null&&Math.abs(v-pv)>.06)out.push(['runner',r.f,+t.toFixed(2),+(v-pv).toFixed(2)]);pv=v}}for(const sg of pl.segs){if(sg.k==='hold'){const p=lerpK(pl.F[sg.f].path,sg.a+.001),q=ballAt(pl,sg.a-.005);const d=Math.hypot(p[0]-q[0],p[1]-q[1]);if(d>4)out.push(['hold',sg.f,+sg.a.toFixed(2),+d.toFixed(1)])}}return out},sp:(e,a,d)=>startPlay(e,a,d),pk:b=>pickBase(b),dt:u=>doThrow(u),get chk(){const p=G&&G.play;if(!p)return null;return{ev:p.ev,r:p.runners.map(r=>({f:r.f,to:r.to,arr:r.k[r.k.length-1][0],outAt:r.outAt??null})),marks:p.marks.map(m=>[m.x,m.b,+m.t.toFixed(2)]),tc:+p.tc.toFixed(2),end:+p.end.toFixed(2)}},get mode(){return G&&G.mode},get us(){return G&&battingUs()}};
+window.__ob={get G(){return G},vt:{off:()=>offseason(),mkRecruits,leaders,confMid,postVenue,postHome,h2hCreate,h2hPlay,lgRefresh,H2H,simAB,parkBG,parkFor,sceneOf,OV,ovr,newGame,TEAMS,newCareer,velBase,roleOf,P,bestPen,penSpot,setRoles},ss:()=>startSteal(),get S(){return S},L:{computeRPI,result,resetLeague,pWin},pm:id=>playerModal(id),gp:(a,b)=>groundPick(a,b),rch:a=>{const dv=[Math.sin(a*Math.PI/180),Math.cos(a*Math.PI/180)];for(const k of IFK)for(let d=40;d<=150;d+=3){const q=[dv[0]*d,dv[1]*d];if(runT(d2(FP(k),q),k)<=(d/88)*GS+.05-.05*GS)return true}return false},gaps:()=>{const pl=G.play||G.lastPlay;if(!pl)return null;const out=[];const T=pl.end||8;let prev=null;for(let t=0;t<=T;t+=.02){const b=ballAt(pl,t);if(prev){const d=Math.hypot(b[0]-prev[0],b[1]-prev[1]);if(d>9){const sg=pl.segs.find(x=>t<=x.b);out.push([+t.toFixed(2),+d.toFixed(1),sg&&sg.k])}}prev=b}for(const r of pl.runners||[]){let pv=null;for(let t=0;t<=T;t+=.02){const v=lerpK(r.k,t);if(pv!=null&&Math.abs(v-pv)>.06)out.push(['runner',r.f,+t.toFixed(2),+(v-pv).toFixed(2)]);pv=v}}for(const sg of pl.segs){if(sg.k==='hold'){const p=lerpK(pl.F[sg.f].path,sg.a+.001),q=ballAt(pl,sg.a-.005);const d=Math.hypot(p[0]-q[0],p[1]-q[1]);if(d>4)out.push(['hold',sg.f,+sg.a.toFixed(2),+d.toFixed(1)])}}return out},sp:(e,a,d)=>startPlay(e,a,d),pk:b=>pickBase(b),dt:u=>doThrow(u),get chk(){const p=G&&G.play;if(!p)return null;return{ev:p.ev,r:p.runners.map(r=>({f:r.f,to:r.to,arr:r.k[r.k.length-1][0],outAt:r.outAt??null})),marks:p.marks.map(m=>[m.x,m.b,+m.t.toFixed(2)]),tc:+p.tc.toFixed(2),end:+p.end.toFixed(2)}},get mode(){return G&&G.mode},get us(){return G&&battingUs()}};
 }
 </script>
 </body></html>

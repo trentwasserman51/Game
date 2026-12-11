@@ -60,7 +60,7 @@ select{width:100%;font:22px 'VT323',monospace;padding:8px 10px;background:#0b0f2
  <div class="logo"><h1>OMAHA<br>BOUND</h1><div class="tag">College baseball · bat, pitch, build a dynasty</div></div>
  <div class="tv"><canvas id="tcv" width="480" height="270"></canvas></div>
  <div class="card" id="careers" hidden></div>
- <button class="btn" id="bNew" style="width:100%">NEW DYNASTY</button><button class="btn tc" id="bOmaha" style="width:100%;margin-top:8px">OMAHA MODE · START IN THE TOURNAMENT</button><button class="btn alt" id="bOnline" style="width:100%;margin-top:8px">ONLINE · SIGN IN &amp; LEAGUES</button><button class="btn alt" id="bCont" hidden>CONTINUE</button>
+ <button class="btn" id="bNew" style="width:100%">NEW DYNASTY</button><button class="btn tc" id="bOmaha" style="width:100%;margin-top:8px">OMAHA MODE · START IN THE TOURNAMENT</button><button class="btn alt" id="bExh" style="width:100%;margin-top:8px">EXHIBITION · ONE GAME</button><button class="btn alt" id="bOnline" style="width:100%;margin-top:8px">ONLINE · SIGN IN &amp; LEAGUES</button><button class="btn alt" id="bCont" hidden>CONTINUE</button>
  <div class="card" id="noSave" hidden style="border-color:var(--red)"><h3 style="color:var(--red)">THIS BROWSER ISN'T SAVING</h3><p>Your season will be lost when you close it. This happens in Private Browsing and in links opened inside apps like Messages, Instagram or Snapchat. Open the game in regular Safari or Chrome, or back up your save with the button below.</p></div>
  <button class="btn alt" id="bLoadSave" style="width:100%;margin-top:10px">LOAD A SAVE FROM ANOTHER DEVICE</button>
  <div class="card" id="newForm" hidden>
@@ -315,10 +315,10 @@ function setDef(slot,id){const q=DPOS.find(k=>S.def[k]===id),old=S.def[slot];
 const prestige=()=>clamp(1+Math.floor(S.fans/22),1,5);
 const team=i=>({n:TEAMS[i].n,a:TEAMS[i].a,c:TEAMS[i].c,o:S.rat[i],ti:i});
 
-function newCareer(ti){
+function newCareer(ti,oFix){
  const t=TEAMS[ti],cf=CONFS[t.conf];
  S={v:2,nT:TEAMS.length,uid:1,me:ti,conf:t.conf,school:t.n,abbr:t.a,col:[t.c,trimOf(t.c)],rat:TEAMS.map(x=>rint(CONFS[x.conf].lo,CONFS[x.conf].hi)),season:1,week:0,pp:12,morale:60,fac:{cages:1,weights:1,speed:1,pitch:1,stadium:1},players:[],hO:[],pO:[],w:0,l:0,phase:'season',post:0,titles:0,rot:0,playFrom:7,pitchOn:true,recent:[],recruits:[],offMsgs:[],history:[],postOpp:null,velo2:1,statFix:1,lgSeed:rint(1,1e9)};
- const o=S.rat[ti];S.fans=clamp(o-38,8,40);
+ if(oFix!=null)S.rat[ti]=oFix;const o=S.rat[ti];S.fans=clamp(o-38,8,40);
  // about 30% of every roster came up through junior college; they arrive as juniors
  const yrJ=()=>{const j=R()<.3;return{j,yr:j?rint(3,4):rint(1,4)}};
  // 34-man roster like a real college team: 17 position players, 17 pitchers
@@ -519,7 +519,8 @@ const IKEY='omaha-bound-careers',CKEY=id=>'omaha-bound-c-'+id;
 function cIndex(){try{const x=JSON.parse(localStorage.getItem(IKEY)||'null');if(x&&x.list)return x}catch(e){}return{act:null,list:[]}}
 function cIndexSet(x){try{localStorage.setItem(IKEY,JSON.stringify(x))}catch(e){}}
 const cMeta=o=>({id:o.cid,mode:o.mode||'dynasty',lg:o.online?o.online.name:null,school:o.school,abbr:o.abbr,col:o.col,season:o.season,w:o.w,l:o.l,phase:o.phase,titles:o.titles||0,at:Date.now()});
-function save(){if(!S)return;if(!S.cid)S.cid=Date.now().toString(36)+Math.floor(R()*1e6).toString(36);
+let exBuilding=false;
+function save(){if(!S||S.mode==='exh'||exBuilding)return;if(!S.cid)S.cid=Date.now().toString(36)+Math.floor(R()*1e6).toString(36);
  cloudSoon();try{localStorage.setItem(CKEY(S.cid),JSON.stringify(S));const x=cIndex(),m=cMeta(S),i=x.list.findIndex(c=>c.id===S.cid);if(i>=0)x.list[i]=m;else x.list.push(m);x.act=S.cid;cIndexSet(x);saveOK=true}
  catch(e){if(saveOK){saveOK=false;const n=$('#noSave');if(n)n.hidden=false}}}
 function loadCareer(id){try{const t=localStorage.getItem(CKEY(id));const o=t?JSON.parse(t):null;return o&&o.v===2?o:null}catch(e){return null}}
@@ -707,7 +708,7 @@ function parkFor(ti,omaha,day){if(omaha)return{omaha:1,key:'omaha'};const t=TEAM
 function newGame(opp,home,post){
  restArms();
  const sp=starterFor();
- const wkG=S.phase!=='post'&&S.sched&&S.sched[S.week],pv=post&&S.tour?postVenue():null,park=post&&S.tour?parkFor(pv>=0?pv:S.me,pv<0,false):parkFor(home?S.me:opp.ti,false,!!(wkG&&wkG.g===3));
+ const wkG=S.phase!=='post'&&S.sched&&S.sched[S.week],pv=post&&S.tour?postVenue():null,park=S.mode==='exh'?parkFor(home?S.me:opp.ti,!!S.exOmaha,!!S.exDay):post&&S.tour?parkFor(pv>=0?pv:S.me,pv<0,false):parkFor(home?S.me:opp.ti,false,!!(wkG&&wkG.g===3));
  G={id:++gid,park,lu:S.hO.slice(0,9),dp:{...S.def},inG:new Set(S.hO.slice(0,9)),outG:new Set(),pcs:{},uMe:myUni(home),uOp:oppUni(opp.ti,!home),opp,home,post,inning:1,top:true,sc:{us:0,them:0},hits:{us:0,them:0},outs:0,b:0,s:0,bases:[null,null,null],bi:0,obi:0,sp,pit:sp,pc:0,used:new Set([sp.id]),pl:{},oppL:mkOppL(opp.o),opn:nm(),gs:{},from:S.playFrom,mode:'msg',bunt:false,bat:null,pt:null,play:null,cheer:0,tgt:{x:0,z:ZZ},selK:'FB',lastK:null,live:false,rel:0,swingAt:0};
  G.oppP=genArsenal({pos:'SP',stf:clamp(opp.o+rint(-4,8),35,95),th:R()<.35?'L':'R'},opp.ti);
 }
@@ -1276,6 +1277,7 @@ function finishPlay(){
 /* ---------- end of game, season flow ---------- */
 function endGame(quiet){
  if(G&&G.h2h)return h2hHalfDone(true);
+ if(S.mode==='exh')return exEnd();
  G.mode='over';gClear(G.tm);TIMERS.length=0;$('#banner').hidden=true;
  const win=G.sc.us>G.sc.them;
  for(const id in G.pl){const p=P(+id),x=G.pl[id];if(p){p.st.o+=x.o;p.st.r+=x.r;p.st.h+=x.h||0;p.st.bb+=x.bb||0;p.st.k+=x.k||0}}
@@ -2196,7 +2198,8 @@ function pauseGame(){if(!G||G.mode==='over'||GPZ!=null)return;GPZ=_rnow();
  modal(`<h3>PAUSED</h3><p class="dim" style="margin-top:0">${G.top?'Top':'Bottom'} ${ord(G.inning)} · ${esc(S.abbr)} ${G.sc.us}, ${esc(G.opp.a)} ${G.sc.them}</p>
  <button class="btn" id="pzRes" style="width:100%">RESUME</button>
  <button class="btn alt" id="pzSub" style="width:100%;margin-top:8px">SUBSTITUTIONS · PH / PR / DEFENSE</button>
- <div class="row2" style="margin-top:8px"><button class="btn alt" id="pzAB">SIM THIS AT-BAT</button><button class="btn alt" id="pzAuto">${G.autoSim?'STOP AUTO-SIM':'AUTO-SIM EACH BATTER'}</button><button class="btn alt" id="pzRest">SIM REST OF GAME</button></div>`,()=>resume());
+ <div class="row2" style="margin-top:8px"><button class="btn alt" id="pzAB">SIM THIS AT-BAT</button><button class="btn alt" id="pzAuto">${G.autoSim?'STOP AUTO-SIM':'AUTO-SIM EACH BATTER'}</button><button class="btn alt" id="pzRest">SIM REST OF GAME</button></div>${S.mode==='exh'&&!G.h2h?'<button class="danger" id="pzQuit" style="width:100%;margin-top:8px">QUIT EXHIBITION</button>':''}`,()=>resume());
+ const qz=$('#pzQuit');if(qz)qz.onclick=()=>{G.mode='over';gClear(G.tm);TIMERS.length=0;$('#banner').hidden=true;closeModal();GPZ=null;G=null;toTitle()};
  const m=$('#mOk');if(m)m.hidden=true;
  $('#pzRes').onclick=()=>{closeModal();resume()};$('#pzSub').onclick=()=>subsMenu();$('#pzAB').onclick=()=>{closeModal();resume();simAB()};
  $('#pzAuto').onclick=()=>{closeModal();resume();toggleAuto()};$('#pzRest').onclick=()=>{closeModal();simRest()};}
@@ -2745,6 +2748,87 @@ function startOmaha(cfg){S=null;newCareer(cfg.me);
  S.postOpp=tourNext();S.news.unshift({id:Date.now()+R(),t:`OMAHA MODE · FIELD OF 64`,html:fieldHTML(),me:null,season:S.season,seen:false});
  closeModal();save();applyColors();tab=S.postOpp&&S.postOpp.pending?'bracket':'home';showHub()}
 $('#bOmaha').onclick=()=>omahaSetup();
+/* ---------- exhibition: one game between any two schools, against the computer or (online) against a friend ---------- */
+let EX=null,exPoll=null;const EXN='Exhibition · ';
+const exRat=seed=>withSeed(seed,()=>TEAMS.map(x=>rint(CONFS[x.conf].lo,CONFS[x.conf].hi)));
+const isExh=l=>l&&typeof l.name==='string'&&l.name.startsWith(EXN);
+const exSeg=(id,opts,cur)=>`<div class="seg" data-ex="${id}" style="margin-bottom:6px">${opts.map(([v,l])=>`<button data-v="${v}" class="${String(cur)===String(v)?'on':''}">${l}</button>`).join('')}</div>`;
+function exMenu(){if(G)G=null;modal(`<h3>EXHIBITION</h3><p style="margin-top:0">One game, any two schools. Nothing counts toward a season.</p>
+ <button class="btn tc" id="exCpu" style="width:100%">VS THE COMPUTER</button><p class="dim" style="margin:4px 0 10px">Pick both teams, home or away, day or night, and the park.</p>
+ <button class="btn alt" id="exFr" style="width:100%">VS A FRIEND · ONLINE</button><p class="dim" style="margin:4px 0 0">Send a code. You trade half-innings like the league's head-to-head games, with an alert when it's your turn.</p>
+ <button class="btn alt" id="mOk" style="width:100%;margin-top:12px">CANCEL</button>`,()=>{});
+ $('#exCpu').onclick=()=>exSetup();$('#exFr').onclick=()=>{if(!onCfg())return onlineHome();if(!ON.sess)return onlineAuth();exOnline()}}
+// ---- against the computer ----
+function exSetup(){EX={seed:rint(1,1e9),me:null,opp:null,home:true,day:false,omaha:false};EX.rat=exRat(EX.seed);exPick('me')}
+function exPick(which){const pk=teamPicker(which==='opp'?[{ti:EX.me,coach:'you'}]:[],ti=>{EX[which]=ti;which==='me'?exPick('opp'):exOpts()});
+ modal(`<h3>EXHIBITION · ${which==='me'?'1 · YOUR TEAM':'2 · OPPONENT'}</h3>${pk.html}<button class="btn alt" id="mOk" style="width:100%;margin-top:8px">CANCEL</button>`,()=>{});pk.wire()}
+function exOpts(){const a=TEAMS[EX.me],b=TEAMS[EX.opp],ov=ti=>dispOvr(EX.rat[ti]);
+ modal(`<h3>EXHIBITION</h3><div class="card" style="display:flex;align-items:center;justify-content:space-around;text-align:center">
+  <div>${abBox(a.a,a.c,true)}<div>${esc(a.n)}</div><div class="dim">OVR ${ov(EX.me)}</div></div><div class="px" style="font-size:10px">${EX.home?'VS':'AT'}</div><div>${abBox(b.a,b.c,true)}<div>${esc(b.n)}</div><div class="dim">OVR ${ov(EX.opp)}</div></div></div>
+  <label>You are</label>${exSeg('home',[[1,'HOME'],[0,'AWAY']],EX.home?1:0)}<label>Ballpark</label>${exSeg('omaha',[[0,'HOME TEAM\'S PARK'],[1,'OMAHA']],EX.omaha?1:0)}
+  ${EX.omaha?'<p class="dim" style="margin:0 0 6px">Omaha games are played under the lights.</p>':`<label>Time</label>${exSeg('day',[[0,'NIGHT'],[1,'DAY']],EX.day?1:0)}`}
+  <label>Team strength</label>${exSeg('even',[[0,'REAL'],[1,'EVEN']],EX.even?1:0)}
+  <button class="btn tc" id="exGo" style="width:100%;margin-top:8px">PLAY BALL</button><div class="row2" style="margin-top:8px"><button class="btn alt" id="exChg">CHANGE TEAMS</button><button class="btn alt" id="mOk">CANCEL</button></div>`,()=>{});
+ $('#mBody').querySelectorAll('[data-ex]').forEach(sg=>sg.querySelectorAll('button').forEach(bt=>bt.onclick=()=>{const k=sg.dataset.ex,v=bt.dataset.v==='1';EX[k]=v;if(k==='even'){EX.rat=exRat(EX.seed);if(v){const m=Math.round((EX.rat[EX.me]+EX.rat[EX.opp])/2);EX.rat[EX.me]=EX.rat[EX.opp]=m}}exOpts()}));
+ $('#exGo').onclick=()=>{closeModal();exStart()};$('#exChg').onclick=()=>exPick('me')}
+function exStart(){const c=EX;S=null;exBuilding=true;try{withSeed(c.seed,()=>newCareer(c.me,c.even?c.rat[c.me]:null))}finally{exBuilding=false}S.mode='exh';S.phase='exh';S.rat=c.rat.slice();S.sched=[];S.week=0;S.exDay=c.day;S.exOmaha=c.omaha;
+ const t=TEAMS[c.opp];applyColors();newGame({n:t.n,a:t.a,c:t.c,o:S.rat[c.opp],ti:c.opp},c.home,false);BG=null;show('#game');hud();beginHalf();if(!raf)raf=requestAnimationFrame(loop)}
+function exEnd(){G.mode='over';gClear(G.tm);TIMERS.length=0;$('#banner').hidden=true;const win=G.sc.us>G.sc.them;
+ let pog=null,best=-1;for(const id in G.gs){const g=G.gs[id],v=g.h+g.hr*2+g.rbi;if(v>best){best=v;pog={p:P(+id),g}}}
+ modal(`<div class="big ${win?'w':'l'}">${win?'WIN':'LOSS'}</div><p style="text-align:center">EXHIBITION · ${esc(S.abbr)} ${G.sc.us}, ${esc(G.opp.a)} ${G.sc.them}</p>
+ ${pog&&pog.p?`<p class="dim" style="text-align:center">Player of the game: ${esc(pog.p.n)}, ${pog.g.h}-for-${pog.g.ab}${pog.g.hr?`, ${pog.g.hr} HR`:''}${pog.g.rbi?`, ${pog.g.rbi} RBI`:''}</p>`:''}
+ <button class="btn tc" id="exAgain" style="width:100%">REMATCH</button><div class="row2" style="margin-top:8px"><button class="btn alt" id="exNew">NEW EXHIBITION</button><button class="btn alt" id="exQuit">MAIN MENU</button></div>`,null);
+ $('#exAgain').onclick=()=>{closeModal();G=null;exStart()};$('#exNew').onclick=()=>{G=null;exSetup()};$('#exQuit').onclick=()=>{closeModal();G=null;toTitle()}}
+// ---- online against a friend: a two-coach room with one head-to-head game at a time ----
+const exHidden=()=>{try{return JSON.parse(localStorage.getItem('omaha-bound-exh-hidden')||'[]')}catch(e){return[]}};
+async function exOnline(){modal(`<h3>EXHIBITION · ONLINE</h3><p class="dim" id="onMsg">Loading…</p>`,()=>{});
+ try{if(!ON.me)await onLoadMe();const hid=exHidden(),ls=(await myLeagues()).filter(l=>isExh(l)&&!hid.includes(l.id)).sort((a,b)=>String(b.created_at||'').localeCompare(String(a.created_at||'')));
+  modal(`<h3>EXHIBITION · ONLINE</h3><div class="row2"><button class="btn tc" id="exNewF">CHALLENGE A FRIEND</button><button class="btn alt" id="exJoin">JOIN WITH CODE</button></div>
+  <div class="card" style="margin-top:10px"><h3>YOUR EXHIBITIONS</h3>${ls.length?ls.slice(0,8).map(l=>`<button class="li" data-ex="${l.id}"><span class="k">${abBox(TEAMS[l.myTi].a,TEAMS[l.myTi].c)}</span><span class="n">${esc(l.name)}<span class="sub">Code ${l.code}</span></span></button>`).join(''):'<p class="dim">None yet.</p>'}</div>
+  <p id="onMsg" class="dim"></p><button class="btn alt" id="mOk" style="width:100%">CLOSE</button>`,()=>{});
+  $('#exNewF').onclick=()=>exCreate();$('#exJoin').onclick=()=>exJoin();$('#mBody').querySelectorAll('[data-ex]').forEach(b=>b.onclick=()=>exLobby(b.dataset.ex))}catch(e){onErr(e)}}
+function exCreate(o){o=o||{home:true,day:false,omaha:false};const pk=teamPicker([],ti=>go(ti));
+ modal(`<h3>CHALLENGE A FRIEND</h3><label>You are</label>${exSeg('home',[[1,'HOME'],[0,'AWAY']],o.home?1:0)}<label>Ballpark</label>${exSeg('omaha',[[0,'HOME TEAM\'S PARK'],[1,'OMAHA']],o.omaha?1:0)}${o.omaha?'':`<label>Time</label>${exSeg('day',[[0,'NIGHT'],[1,'DAY']],o.day?1:0)}`}
+ <h3 style="margin-top:10px">PICK YOUR SCHOOL</h3>${pk.html}<p id="onMsg" class="dim"></p><button class="btn alt" id="mOk" style="width:100%">CANCEL</button>`,()=>{});pk.wire();
+ $('#mBody').querySelectorAll('[data-ex]').forEach(sg=>sg.querySelectorAll('button').forEach(bt=>bt.onclick=()=>{o[sg.dataset.ex]=bt.dataset.v==='1';exCreate(o)}));
+ async function go(ti){onBusy('Setting it up…');try{const l0=await rpc('create_league',{p_name:EXN+ON.me.coach,p_ti:ti,p_coach:ON.me.coach}),l=Array.isArray(l0)?l0[0]:l0;
+  await sbRaw(`/rest/v1/leagues?id=eq.${l.id}`,{method:'PATCH',body:{world:{exh:1,seed:rint(1,1e9),home:o.home,day:o.day,omaha:o.omaha}},headers:{Prefer:'return=minimal'}});exLobby(l.id)}catch(e){onErr(e)}}}
+function exJoin(){modal(`<h3>JOIN AN EXHIBITION</h3><label for="lgCode">Code</label><input id="lgCode" maxlength="6" style="text-transform:uppercase;letter-spacing:4px" placeholder="ABC123"><p id="onMsg" class="dim"></p><button class="btn" id="lgFind" style="width:100%">FIND IT</button><button class="btn alt" id="mOk" style="width:100%;margin-top:8px">CANCEL</button>`,()=>{});
+ $('#lgFind').onclick=async()=>{const code=$('#lgCode').value.trim().toUpperCase();if(code.length<4)return onErr({message:'Enter the code your friend sent you.'});onBusy('Looking…');
+  try{const taken=await rpc('league_taken',{p_code:code})||[];if(!taken.length)throw new Error('Nothing found with that code');if(taken.length>=2)throw new Error('That exhibition already has two coaches.');
+   const pk=teamPicker(taken,async ti=>{onBusy('Joining…');try{const l=await rpc('join_league',{p_code:code,p_ti:ti,p_coach:ON.me.coach});exLobby((Array.isArray(l)?l[0]:l).id)}catch(e){onErr(e)}});
+   modal(`<h3>PICK YOUR SCHOOL</h3>${pk.html}<p id="onMsg" class="dim"></p><button class="btn alt" id="mOk" style="width:100%">CANCEL</button>`,()=>{});pk.wire()}catch(e){onErr(e)}}}
+// your team for this exhibition, built the same way on every phone from the room's seed
+function exCareer(l,ti){const W=l.world||{},me=ON.sess.user.id;if(S&&S.mode==='exh'&&S.online&&S.online.lid===l.id&&S.me===ti)return;
+ S=null;exBuilding=true;try{withSeed(W.seed||7,()=>newCareer(ti))}finally{exBuilding=false}S.mode='exh';S.phase='exh';S.sched=[];S.week=0;S.exDay=!!W.day;S.exOmaha=!!W.omaha;S.online={lid:l.id,code:l.code,name:l.name,cm:l.commish===me,exh:1};applyColors()}
+function exLobby(id){clearInterval(exPoll);let sig='';
+ const draw=async()=>{try{const me=ON.sess.user.id,l=(await sbRaw(`/rest/v1/leagues?select=*&id=eq.${id}`)||[])[0];if(!l)throw new Error('Exhibition not found');
+  const ms=await sbRaw(`/rest/v1/league_members?select=user_id,coach,ti,team&league_id=eq.${id}&order=joined_at`)||[],mine=ms.find(m=>m.user_id===me),fr=ms.find(m=>m.user_id!==me),W=l.world||{};
+  if(!mine)throw new Error('You are not in this exhibition.');exCareer(l,mine.ti);
+  if(!(mine.team&&mine.team.snap)){await sbRaw(`/rest/v1/league_members?league_id=eq.${id}&user_id=eq.${me}`,{method:'PATCH',body:{team:{season:1,snap:lgSnap()}},headers:{Prefer:'return=minimal'}});mine.team={snap:1}}
+  let gs=await sbRaw(`/rest/v1/games?select=*&league_id=eq.${id}&order=week.desc`)||[],g=gs[0];
+  if(!g&&fr&&fr.team&&fr.team.snap&&l.commish===me){const hm=W.home!==false,init={inn:1,top:true,sc:{h:0,a:0},bi:{h:0,a:0},line:{h:[],a:[]},pit:{h:{},a:{}},box:{h:{pit:{},bat:{}},a:{pit:{},bat:{}}},last:'',final:null};
+   const r=await sbRaw('/rest/v1/games',{method:'POST',body:{league_id:id,season:1,week:9001,home:hm?me:fr.user_id,away:hm?fr.user_id:me,home_ti:hm?mine.ti:fr.ti,away_ti:hm?fr.ti:mine.ti,state:init,turn:hm?fr.user_id:me,status:'live'},headers:{Prefer:'return=representation'}}).catch(()=>null);
+   g=r&&r[0];if(g&&g.turn!==me)notify('turn',{game_id:g.id})}
+  H2H.rows=g?[g]:[];H2H.snap={};H2H.coach={};H2H.hum={};for(const m of ms){H2H.coach[m.ti]=m.coach;H2H.hum[m.ti]=m.user_id;if(m.team&&m.team.snap&&m.team.snap.hit)H2H.snap[m.ti]=m.team.snap}
+  const ns=JSON.stringify([ms.length,g&&[g.id,g.turn,g.status,g.state&&g.state.sc]]);if(ns===sig&&$('#exBox'))return;sig=ns;
+  const st=g&&g.state,ln=s=>[0,1,2,3,4,5,6,7,8].map(i=>s[i]!=null?s[i]:'').map(x=>`<td>${x}</td>`).join(''),A=g?TEAMS[g.away_ti]:null,H=g?TEAMS[g.home_ti]:null;
+  const body=!fr?`<div class="card" style="text-align:center"><div class="dim">Text this code to your friend</div><div style="font:22px 'Press Start 2P',monospace;letter-spacing:6px;color:var(--acc);margin:8px 0">${l.code}</div><button class="btn alt sm" id="exCopy">COPY INVITE</button></div><p class="dim">Waiting for your friend to join…</p>`
+   :!g?`<p class="dim">${esc(fr.coach)} joined with ${esc(TEAMS[fr.ti].n)}. ${l.commish===me?'Setting up the game…':'Waiting for the game to be set up…'}</p>`
+   :`<div class="card"><table><thead><tr><th></th>${[1,2,3,4,5,6,7,8,9].map(i=>`<th>${i}</th>`).join('')}<th>R</th></tr></thead><tbody><tr><td>${esc(A.a)}</td>${ln(st.line.a)}<td><b>${st.sc.a}</b></td></tr><tr><td>${esc(H.a)}</td>${ln(st.line.h)}<td><b>${st.sc.h}</b></td></tr></tbody></table>
+     <p class="dim" style="margin-bottom:0">${st.final?`Final${g.week>9001?` · game ${g.week-9000}`:''}`:esc(h2hDesc(st))}${S.exOmaha?' · in Omaha':''}${S.exDay?' · day game':' · night game'}</p></div>
+     ${g.status==='final'?`<p>${(st.final.h>st.final.a)===(g.home===me)?'You win!':'Tough loss.'}</p><button class="btn tc" id="exRe" style="width:100%">REMATCH (SWAP HOME)</button>`:g.turn===me?`<button class="btn tc" id="exBat" style="width:100%">YOUR TURN · PLAY YOUR HALF</button>`:`<p class="dim">Waiting on ${esc(fr.coach)} to bat. You'll get an alert when it's your turn.</p>`}`;
+  modal(`<div id="exBox"><h3>EXHIBITION${fr?` · ${esc(TEAMS[mine.ti].a)} VS ${esc(TEAMS[fr.ti].a)}`:''}</h3>${body}<p id="onMsg" class="dim"></p><div class="row2"><button class="btn alt" id="exHide">HIDE</button><button class="btn alt" id="exBack">BACK</button></div></div>`,()=>clearInterval(exPoll));
+  $('#exBack').onclick=()=>{clearInterval(exPoll);exOnline()};
+  $('#exHide').onclick=()=>{try{const h=exHidden();h.push(id);localStorage.setItem('omaha-bound-exh-hidden',JSON.stringify(h))}catch(e){}clearInterval(exPoll);exOnline()};
+  const cp=$('#exCopy');if(cp)cp.onclick=async()=>{const t=`Play me in Omaha Bound! Open the game, tap EXHIBITION, then VS A FRIEND, JOIN WITH CODE and enter ${l.code}`;try{await navigator.clipboard.writeText(t);onBusy('Invite copied. Paste it in a text.')}catch(e){onBusy(t)}};
+  const bt=$('#exBat');if(bt)bt.onclick=()=>{clearInterval(exPoll);closeModal();h2hPlay(g)};
+  const re=$('#exRe');if(re)re.onclick=async()=>{onBusy('Setting up the rematch…');const init={inn:1,top:true,sc:{h:0,a:0},bi:{h:0,a:0},line:{h:[],a:[]},pit:{h:{},a:{}},box:{h:{pit:{},bat:{}},a:{pit:{},bat:{}}},last:'',final:null};
+   try{const r=await sbRaw('/rest/v1/games',{method:'POST',body:{league_id:id,season:1,week:g.week+1,home:g.away,away:g.home,home_ti:g.away_ti,away_ti:g.home_ti,state:init,turn:g.home,status:'live'},headers:{Prefer:'return=representation'}});const n=r&&r[0];if(n&&n.turn!==me)notify('turn',{game_id:n.id});sig='';draw()}catch(e){onErr(e)}}}
+ catch(e){modal(`<h3>EXHIBITION</h3><p id="onMsg" class="dim"></p><button class="btn alt" id="mOk" style="width:100%">BACK</button>`,()=>exOnline());onErr(e)}};
+ draw();exPoll=setInterval(()=>{if($('#modal').hidden||!$('#exBox')){clearInterval(exPoll);return}draw()},8000)}
+$('#bExh').onclick=()=>exMenu();
+
 /* ================= ONLINE: accounts, cloud saves, leagues (Supabase) ================= */
 // Filled in once the Supabase project exists: Project URL and the anon / publishable key (both are public by design)
 const SB_URL='https://qqstmemfqiiclpdqlvdw.supabase.co',SB_KEY='sb_publishable_5PQC6KrMUc9QrILY6xDXeA_0hSembLF';
@@ -2797,16 +2881,17 @@ async function onlineHome(){
  if(!onCfg())return modal(`<h3>ONLINE</h3><p>Online play isn't switched on yet. Once your Supabase project is set up, its two keys go into the game and this screen turns on.</p><button class="btn" id="mOk">OK</button>`,()=>{});
  if(!ON.sess)return onlineAuth();
  modal(`<h3>ONLINE</h3><p class="dim" id="onMsg" style="margin-top:0">Loading…</p>`,()=>{});$('#mOk')&&($('#mOk').hidden=true);
- try{if(!ON.me)await onLoadMe();const ls=await myLeagues();
+ try{if(!ON.me)await onLoadMe();const ls=(await myLeagues()).filter(l=>!isExh(l));
   modal(`<h3>ONLINE</h3><p style="margin-top:0">Coach <b>${esc(ON.me.coach)}</b> <span class="dim">· ${esc(ON.sess.user.email)}</span></p>
   <div class="card"><h3>CLOUD SAVES</h3><p class="dim" style="margin-top:0">Your careers are copied to your account automatically, so you can play them on any device you sign in on.</p><button class="btn alt" id="onSync" style="width:100%">SYNC CAREERS NOW</button></div>
   ${alertsCard()}<div class="card"><h3>YOUR LEAGUES</h3>${ls.length?ls.map(l=>`<button class="li" data-lg="${l.id}"><span class="k">${abBox(TEAMS[l.myTi].a,TEAMS[l.myTi].c)}</span><span class="n">${esc(l.name)}<span class="sub">Code ${l.code} · ${l.status==='lobby'?'waiting to start':`Season ${l.season} · week ${l.week+1}`}</span></span></button>`).join(''):'<p class="dim">No leagues yet.</p>'}
   <div class="row2" style="margin-top:8px"><button class="btn" id="onCreate">CREATE LEAGUE</button><button class="btn alt" id="onJoin">JOIN WITH CODE</button></div></div>
+  <button class="btn alt" id="onExh" style="width:100%;margin-bottom:8px">EXHIBITION VS A FRIEND</button>
   <p id="onMsg" class="dim"></p><div class="row2"><button class="danger" id="onOut">SIGN OUT</button><button class="btn alt" id="mOk">CLOSE</button></div>`,()=>{});
   $('#onSync').onclick=async()=>{onBusy('Syncing…');try{onBusy(await cloudSync())}catch(e){onErr(e)}};
   $('#onOut').onclick=()=>{onSignOut();closeModal()};
   const pb=$('#onPush');if(pb)pb.onclick=async()=>{onBusy('Turning on alerts…');try{const ok=await pushSubscribe(true);onBusy(ok?'Alerts are on for this phone.':'Alerts were not allowed.');if(ok)pb.textContent='RE-CONNECT ALERTS'}catch(e){onErr(e)}};
-  $('#onCreate').onclick=()=>createLeagueUI();$('#onJoin').onclick=()=>joinLeagueUI();
+  $('#onCreate').onclick=()=>createLeagueUI();$('#onExh').onclick=()=>exOnline();$('#onJoin').onclick=()=>joinLeagueUI();
   $('#mBody').querySelectorAll('[data-lg]').forEach(b=>b.onclick=()=>leagueLobby(b.dataset.lg));
  }catch(e){onErr(e)}}
 function onlineAuth(mode='in'){
@@ -2893,7 +2978,7 @@ function h2hPitcher(st,os,snap,g,myLead){const Pp=snap.pit,cur=st.pit[os];
   let n=st.inn>=9&&lead>=1&&lead<=3?av.find(x=>x.role==='CL'):st.inn===8&&lead>=0&&lead<=3?av.find(x=>x.role==='SU'):av.find(x=>!['CL','SU'].includes(x.role));n=n||av[0];
   if(n){Object.assign(cur,{id:n.id,pc:0,r:0});cur.used.push(n.id);p=n}}
  return{...p,ars:p.ars&&p.ars.length?p.ars:genArsenal({pos:p.pos,stf:p.stf,th:p.th}).ars,opp:true}}
-function h2hPlay(row){if(!row)return;const me=ON.sess.user.id;if(row.turn!==me)return renderHub();
+function h2hPlay(row){if(!row)return;const me=ON.sess.user.id;if(row.turn!==me)return S.mode==='exh'?exLobby(S.online.lid):renderHub();
  const side=row.home===me?'h':'a',os=side==='h'?'a':'h',oti=side==='h'?row.away_ti:row.home_ti,st=JSON.parse(JSON.stringify(row.state)),snap=H2H.snap[oti];
  const w=Math.floor(row.week/10),g=row.week%10;
  if(S.hO.length<9)return modal('<h3>NEED 9 HITTERS</h3><button class="btn" id="mOk">OK</button>',()=>{});
@@ -2917,12 +3002,12 @@ async function h2hHalfDone(walk){const H=G.h2h;if(H.done)return;H.done=1;const s
  if(sent&&over)h2hApplyFinal(H2H.rows.find(x=>x.id===H.row.id));
  save();
  const opp=TEAMS[H.oti];
- modal(sent?(over?`<h3>FINAL</h3><p>${esc(S.abbr)} ${st.sc[side]}, ${esc(opp.a)} ${st.sc[os]}</p><p class="dim">${st.sc[side]>st.sc[os]?'You win!':'Tough loss.'} The result counts for both of you.</p>`
-  :`<h3>YOUR HALF IS IN</h3><p>${esc(st.last)}.</p><p>${esc(S.abbr)} ${st.sc[side]}, ${esc(opp.a)} ${st.sc[os]} · ${esc(H2H.coach[H.oti]||'Your friend')} bats the ${h2hDesc(st).toLowerCase()} next.</p><p class="dim">You'll see YOUR TURN on your home screen when he's done.</p>`)
+ modal(sent?(over?`<h3>FINAL</h3><p>${esc(S.abbr)} ${st.sc[side]}, ${esc(opp.a)} ${st.sc[os]}</p><p class="dim">${st.sc[side]>st.sc[os]?'You win!':'Tough loss.'} ${S.mode==='exh'?'Exhibition final.':'The result counts for both of you.'}</p>`
+  :`<h3>YOUR HALF IS IN</h3><p>${esc(st.last)}.</p><p>${esc(S.abbr)} ${st.sc[side]}, ${esc(opp.a)} ${st.sc[os]} · ${esc(H2H.coach[H.oti]||'Your friend')} bats the ${h2hDesc(st).toLowerCase()} next.</p><p class="dim">${S.mode==='exh'?'You will get an alert when it is your turn again.':"You'll see YOUR TURN on your home screen when he's done."}</p>`)
   :`<h3>DIDN'T SEND</h3><p>${esc(err)}</p><p class="dim">Your at-bats this half still count in your stats. Check your connection and open the game again from your home screen.</p>`,null);
- $('#mBody').insertAdjacentHTML('beforeend','<button class="btn" id="mOk" style="width:100%">BACK TO HOME</button>');$('#mOk').onclick=()=>{closeModal();G=null;tab='home';showHub();lgLast=0;lgRefresh(true)}}
+ $('#mBody').insertAdjacentHTML('beforeend','<button class="btn" id="mOk" style="width:100%">BACK TO HOME</button>');$('#mOk').onclick=()=>{closeModal();G=null;if(S.mode==='exh')return exLobby(S.online.lid);tab='home';showHub();lgLast=0;lgRefresh(true)}}
 // both coaches apply a finished head-to-head game to their own season: record, standings, pitchers' lines and arm fatigue
-function h2hApplyFinal(r){if(!r||!r.state||!r.state.final||!S.online)return;S.h2hDone=S.h2hDone||[];if(S.h2hDone.includes(r.id))return;
+function h2hApplyFinal(r){if(!r||!r.state||!r.state.final||!S.online||S.mode==='exh')return;S.h2hDone=S.h2hDone||[];if(S.h2hDone.includes(r.id))return;
  const me=ON.sess.user.id,side=r.home===me?'h':'a',os=side==='h'?'a':'h',w=Math.floor(r.week/10),g=r.week%10,st=r.state;
  if(r.week>=1000){S.h2hDone.push(r.id);const us=st.final[side],them=st.final[os],win=us>them,oti=side==='h'?r.away_ti:r.home_ti;
   for(const id in st.box[side].pit){const p=P(+id),x=st.box[side].pit[id];if(!p)continue;p.st.o+=x.o;p.st.r+=x.r;p.st.h+=x.h;p.st.bb+=x.bb;p.st.k+=x.k;p.st.g++;p.lastPC=x.pc;p.en=Math.max(0,enOf(p)-x.pc*1.25)}

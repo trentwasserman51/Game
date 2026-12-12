@@ -850,15 +850,17 @@ function swing(sp,scr){
   if(ad<.22*m&&loc>0){SW.res='FOUL BUNT';return foul(true)}
   SW.res='MISSED BUNT';G.whiff=true;return;
  }
- const E=swingEval(tune(),b,pt,d,S.morale,S.fac.cages);SW.win={perf:E.perf,good:E.good,fw:E.fw};
  // where you swung matters: the ball has to be inside your contact ring (bigger for better contact hitters); centered = best contact
- {const A=sp||{x:0,z:ZZ},dx=pt.tx-A.x,dz=pt.tz-A.z,dist=Math.hypot(dx/SW.ring.rx,dz/SW.ring.rz);SW.dist=dist;SW.dz=dz/SW.ring.rz;
+ const A0=sp||{x:0,z:ZZ},dist=Math.hypot((pt.tx-A0.x)/SW.ring.rx,(pt.tz-A0.z)/SW.ring.rz);
+ // ball inside your ring: the timing windows open up (about 50% wider on a centered ball, 25% at the ring's edge), on every difficulty
+ const tk=dist<=1?1.5-.25*dist:1,E=swingEval(tune(),b,pt,d/tk,S.morale,S.fac.cages);SW.win={perf:E.perf*tk,good:E.good*tk,fw:E.fw*tk};SW.tk=tk;
+ {const dz=pt.tz-A0.z;SW.dist=dist;SW.dz=dz/SW.ring.rz;
   if(E.res!=='whiff'){if(dist>1.25)E.res='whiff';else if(dist>1){E.res=R()<.7?'foul':'play';E.q=(E.q||.3)*.35;E.perfect=false}else if(E.res==='play'){E.q*=1-.45*dist*dist;if(dist>.55)E.perfect=false}}}
  if(E.res==='whiff'){SW.res='SWING & MISS';G.whiff=true;beep(110,.06);return}
  if(E.res==='foul'){SW.res='FOUL BALL';return foul(false)}
  SW.res='IN PLAY';
  G.call={t:E.perfect?'PERFECT':d<0?'EARLY':'LATE',until:now+700,c:E.perfect?'#4be08b':'#ffd23f'};
- inPlay(E.q,d,E.fw);
+ inPlay(E.q,d,E.fw*tk);
 }
 function inPlay(q,d,fw){
  let ev=evFromQ(q,G.bat,G.opp.o,tune());

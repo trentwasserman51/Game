@@ -784,7 +784,8 @@ function simAB(){
 }
 function nextPA(){G.b=G.s=0;G.simAB=false;if(!battingUs())fixGameDef();if(battingUs()){G.bat=lineup()[G.bi%9];newPitch()}else{G.bat=G.oppL[G.obi%9];aimPitch()}}
 const nextPitch=()=>battingUs()?newPitch():aimPitch();
-function canStealFrom(){const[b1,b2,b3]=G.bases;if(b1&&!b2)return 1;if(b2&&!b3&&!b1)return 2;return 0}
+function canStealFrom(){const[b1,b2,b3]=G.bases;if(b1&&!b2)return 1;if(b2&&!b3)return 2;return 0}
+const isDouble=()=>!!(G.steal&&G.steal.from===2&&G.bases[0]);
 function resetPitch(){Object.assign(G,{lastPlay:null,swung:false,whiff:false,contact:false,swingAt:0,stealPress:0,steal:null,play:null,call:G.call,camMode:'bat',focus:null})}
 /* CPU pitches to you */
 
@@ -915,6 +916,9 @@ function endPitch(){
  const strike=G.whiff||(!G.swung&&csOf(pt));
  if(strike)G.s++;else G.b++;
  G.call={t:strike?(G.s<3?'STRIKE '+G.s:'STRIKE 3'):'BALL '+G.b,until:performance.now()+900,big:1};
+ if(G.steal&&G.b>=4&&G.s<3){const f=G.steal.from,lead=G.bases[f-1],trail=f===2?G.bases[0]:null,a=advance('BB',G.bases,G.bat,G.outs,false),nb=a.nb;let took='';
+  for(const[r,from]of[[lead,f],[trail,1]]){if(!r)continue;const i=nb.indexOf(r);if(i===from-1&&i<2&&!nb[i+1]){nb[i+1]=r;nb[i]=null;if(r.st)r.st.sb++;took=i+1===2?'Runner takes 3rd':'Runner takes 2nd'}}
+  G.bases=nb;addRuns(a.runs);rec(G.bat,'BB',a);G.steal=null;hud();return say('WALK',a.runs?'Run forced in':took||'Runners move up',1000,afterPA)}
  if(G.steal&&G.b<4&&G.bases[G.steal.from-1])return startSteal();
  let st='';
  hud();
@@ -927,20 +931,21 @@ function endPitch(){
 // the whole steal plays out: runner already going on the pitch, catcher pops up and throws, the tag at the bag
 function startSteal(){
  const f=G.steal.from,r=G.bases[f-1],p=clamp(.5+(r.spd-50)/110+G.steal.bonus-(G.opp.o-55)/250-(f===2?.1:0),.08,.95),safe=R()<p;
- const others=G.bases.map((x,i)=>x&&i!==f-1?{p:x,f:i+1,t:i+1}:null).filter(Boolean),nb=[null,null,null];others.forEach(m=>nb[m.f-1]=m.p);if(safe)nb[f]=r;
- const adv={nb,runs:0,o:safe?0:1,mv:[...others,safe?{p:r,f,t:f+1}:{p:r,f,t:'out',tgt:f+1}],rbi:0},pl=newPl('SB',adv);
+ const r1=f===2?G.bases[0]:null,dbl=!!r1;
+ const others=G.bases.map((x,i)=>x&&i!==f-1&&!(dbl&&i===0)?{p:x,f:i+1,t:i+1}:null).filter(Boolean),nb=[null,null,null];others.forEach(m=>nb[m.f-1]=m.p);if(safe)nb[f]=r;if(dbl)nb[1]=r1;
+ const adv={nb,runs:0,o:safe?0:1,mv:[...others,...(dbl?[{p:r1,f:1,t:2}]:[]),safe?{p:r,f,t:f+1}:{p:r,f,t:'out',tgt:f+1}],rbi:0},pl=newPl('SB',adv);
  const tgt=BASES[f+1],cov=f===1?'SS':'3B',pop=(.62+R()*.16)*GS;
  pl.segs.push({k:'hold',a:0,b:1e9,f:'C'});fAct(pl,'C',0,pop,'catch');
  fMove(pl,cov,0,[tgt[0]+(f===1?-2:2),tgt[1]-2]);
  const TA=throwSeg(pl,'C',pop,tgt,cov),p0=.3+G.steal.bonus*.6,ra=safe?TA-(.05+R()*.14):TA+.1+R()*.14;
- pl.runners=[...others.map(m=>({p:m.p,f:m.f,to:m.f,out:false,k:[[0,m.f]]})),{p:r,f,to:f+1,out:!safe,k:[[0,f+p0],[Math.max(.3,ra),f+1]],outAt:safe?null:TA+.1}];
- pl.marks.push({t:safe?Math.max(TA,ra):TA+.1,b:f+1,x:safe?'SAFE':'OUT'});pl.steal={f,r,safe};
+ pl.runners=[...others.map(m=>({p:m.p,f:m.f,to:m.f,out:false,k:[[0,m.f]]})),...(dbl?[{p:r1,f:1,to:2,out:false,k:[[0,1+p0*.8],[Math.max(.35,TA-.05),2]]}]:[]),{p:r,f,to:f+1,out:!safe,k:[[0,f+p0],[Math.max(.3,ra),f+1]],outAt:safe?null:TA+.1}];
+ pl.marks.push({t:safe?Math.max(TA,ra):TA+.1,b:f+1,x:safe?'SAFE':'OUT'});pl.steal={f,r,safe,r1};
  pl.end=calcEnd(pl)+.2;G.play=pl;G.mode='play';G.camMode='field';G.snap=1;$('#banner').hidden=true;hud();
 }
 function finishSteal(){
- const pl=G.play,{f,r,safe}=pl.steal;G.bases=pl.adv.nb;if(safe){if(r.st)r.st.sb++}else addOuts(1);
+ const pl=G.play,{f,r,safe,r1}=pl.steal;G.bases=pl.adv.nb;if(safe){if(r.st)r.st.sb++}else addOuts(1);if(r1&&r1.st)r1.st.sb++;
  G.steal=null;G.lastPlay=pl;G.play=null;G.camMode='bat';
- const msg=safe?(f===1?'SAFE AT 2ND!':'SAFE AT 3RD!'):'CAUGHT STEALING';hud();
+ const msg=r1?(safe?'DOUBLE STEAL!':'OUT AT 3RD · TRAILER TAKES 2ND'):safe?(f===1?'SAFE AT 2ND!':'SAFE AT 3RD!'):'CAUGHT STEALING';hud();
  if(G.s>=3)return doK(safe?msg:'Strike him out, throw him out');
  if(G.outs>=3)return say(msg,'',1100,goNext);
  say(msg,'',1000,nextPitch);
@@ -1021,7 +1026,7 @@ function mkRunners(pl){
  pl.runners=pl.adv.mv.map(m=>{
   const out=m.t==='out',to=out?(m.tgt??(m.f===0&&ev==='FO'?.5:m.f+1)):m.t;
   if(to===m.f)return{p:m.p,f:m.f,to,out,k:[[0,to]]};
-  const per=ev==='HR'?.95:T90(m.p),start=m.f===0?.3*GS:(ev==='FO'?(pl.tf||0)+.05:.05),head=run&&m.f===run&&ev!=='FO'?.45:0;
+  const per=ev==='HR'?.95:T90(m.p),start=m.f===0?.3*GS:(ev==='FO'?(pl.tf||0)+.05:.05),head=run&&(m.f===run||(run===2&&m.f===1))&&ev!=='FO'?.45:0;
   return{p:m.p,f:m.f,to,out,k:[[0,m.f],[start,m.f],[Math.max(start+.2,start+legs(to-m.f)*per-(m.f>0&&ev!=='HR'?.15*per:0)-head),to]]};// runners on base have a lead / running start
  });
 }
@@ -2353,7 +2358,7 @@ function hud(){
  }else{
   const f=live&&us_?canStealFrom():0;
   $('#bSteal').hidden=!(f&&(G.mode==='windup'||G.mode==='pitch')&&!G.steal&&!G.stealPress);
-  $('#bSteal').textContent=f===2?'STEAL 3RD':'STEAL 2ND';
+  $('#bSteal').textContent=f===2&&G.bases[0]?'DOUBLE STEAL':f===2?'STEAL 3RD':'STEAL 2ND';
   $('#bBunt').textContent=G.bunt?'BUNT ON':'BUNT';$('#bBunt').classList.toggle('on',G.bunt);
  }
 }
@@ -3448,7 +3453,7 @@ function migrate(){let ch=0;const all=[...S.players,...(S.recruits||[]).map(r=>r
  if(!S.velo2){for(const p of all)if(p.t==='P'&&p.ars&&p.ars.length){const nf=fbVel(p,S.me),d=nf-p.ars[0].v-(p.ars[0].k==='SI'?-1:0);p.ars.forEach(a=>a.v=Math.min(99,a.v+d))}S.velo2=1;ch=1}
  if(ch)save()}
 titleLoop();
-window.__ob={get G(){return G},setF:pk=>{setField(pk);BG=null},fspecOm:()=>fieldSpec(null),fspec:ti=>fieldSpec(parkFor(ti,false,false)),fieldPic:(ti,om,cy,cz,p,F,H0)=>{const pk=parkFor(ti,!!om,false);setField(pk);const cv=document.createElement('canvas');cv.width=W;cv.height=H;const c=cv.getContext('2d');const sv={...cam};Object.assign(cam,{x:0,y:cy??-150,z:cz??230,p:p??.62,F:F??330,H0:H0??20});cc=Math.cos(cam.p);cs=Math.sin(cam.p);c.fillStyle='#0b1a12';c.fillRect(0,0,W,H);const keep=G.park;G.park=pk;try{drawFieldOnly(c)}finally{G.park=keep;Object.assign(cam,sv);cc=Math.cos(cam.p);cs=Math.sin(cam.p);setField(keep)}return cv.toDataURL()},swing:(x,z)=>swing(x==null?null:{x,z}),liveSave:a=>liveSave(a),vt:{off:()=>offseason(),mkRecruits,leaders,confMid,postVenue,postHome,h2hCreate,h2hPlay,lgRefresh,H2H,simAB,parkBG,parkFor,sceneOf,OV,ovr,newGame,TEAMS,newCareer,velBase,roleOf,P,bestPen,penSpot,setRoles},ss:()=>startSteal(),get S(){return S},L:{computeRPI,result,resetLeague,pWin},pm:id=>playerModal(id),gp:(a,b)=>groundPick(a,b),rch:a=>{const dv=[Math.sin(a*Math.PI/180),Math.cos(a*Math.PI/180)];for(const k of IFK)for(let d=40;d<=150;d+=3){const q=[dv[0]*d,dv[1]*d];if(runT(d2(FP(k),q),k)<=(d/88)*GS+.05-.05*GS)return true}return false},gaps:()=>{const pl=G.play||G.lastPlay;if(!pl)return null;const out=[];const T=pl.end||8;let prev=null;for(let t=0;t<=T;t+=.02){const b=ballAt(pl,t);if(prev){const d=Math.hypot(b[0]-prev[0],b[1]-prev[1]);if(d>9){const sg=pl.segs.find(x=>t<=x.b);out.push([+t.toFixed(2),+d.toFixed(1),sg&&sg.k])}}prev=b}for(const r of pl.runners||[]){let pv=null;for(let t=0;t<=T;t+=.02){const v=lerpK(r.k,t);if(pv!=null&&Math.abs(v-pv)>.06)out.push(['runner',r.f,+t.toFixed(2),+(v-pv).toFixed(2)]);pv=v}}for(const sg of pl.segs){if(sg.k==='hold'){const p=lerpK(pl.F[sg.f].path,sg.a+.001),q=ballAt(pl,sg.a-.005);const d=Math.hypot(p[0]-q[0],p[1]-q[1]);if(d>4)out.push(['hold',sg.f,+sg.a.toFixed(2),+d.toFixed(1)])}}return out},sp:(e,a,d)=>startPlay(e,a,d),pk:b=>pickBase(b),dt:u=>doThrow(u),get chk(){const p=G&&G.play;if(!p)return null;return{ev:p.ev,r:p.runners.map(r=>({f:r.f,to:r.to,arr:r.k[r.k.length-1][0],outAt:r.outAt??null})),marks:p.marks.map(m=>[m.x,m.b,+m.t.toFixed(2)]),tc:+p.tc.toFixed(2),end:+p.end.toFixed(2)}},get mode(){return G&&G.mode},get us(){return G&&battingUs()}};
+window.__ob={get G(){return G},endPitch:()=>endPitch(),canSteal:()=>canStealFrom(),setF:pk=>{setField(pk);BG=null},fspecOm:()=>fieldSpec(null),fspec:ti=>fieldSpec(parkFor(ti,false,false)),fieldPic:(ti,om,cy,cz,p,F,H0)=>{const pk=parkFor(ti,!!om,false);setField(pk);const cv=document.createElement('canvas');cv.width=W;cv.height=H;const c=cv.getContext('2d');const sv={...cam};Object.assign(cam,{x:0,y:cy??-150,z:cz??230,p:p??.62,F:F??330,H0:H0??20});cc=Math.cos(cam.p);cs=Math.sin(cam.p);c.fillStyle='#0b1a12';c.fillRect(0,0,W,H);const keep=G.park;G.park=pk;try{drawFieldOnly(c)}finally{G.park=keep;Object.assign(cam,sv);cc=Math.cos(cam.p);cs=Math.sin(cam.p);setField(keep)}return cv.toDataURL()},swing:(x,z)=>swing(x==null?null:{x,z}),liveSave:a=>liveSave(a),vt:{off:()=>offseason(),mkRecruits,leaders,confMid,postVenue,postHome,h2hCreate,h2hPlay,lgRefresh,H2H,simAB,parkBG,parkFor,sceneOf,OV,ovr,newGame,TEAMS,newCareer,velBase,roleOf,P,bestPen,penSpot,setRoles},ss:()=>startSteal(),get S(){return S},L:{computeRPI,result,resetLeague,pWin},pm:id=>playerModal(id),gp:(a,b)=>groundPick(a,b),rch:a=>{const dv=[Math.sin(a*Math.PI/180),Math.cos(a*Math.PI/180)];for(const k of IFK)for(let d=40;d<=150;d+=3){const q=[dv[0]*d,dv[1]*d];if(runT(d2(FP(k),q),k)<=(d/88)*GS+.05-.05*GS)return true}return false},gaps:()=>{const pl=G.play||G.lastPlay;if(!pl)return null;const out=[];const T=pl.end||8;let prev=null;for(let t=0;t<=T;t+=.02){const b=ballAt(pl,t);if(prev){const d=Math.hypot(b[0]-prev[0],b[1]-prev[1]);if(d>9){const sg=pl.segs.find(x=>t<=x.b);out.push([+t.toFixed(2),+d.toFixed(1),sg&&sg.k])}}prev=b}for(const r of pl.runners||[]){let pv=null;for(let t=0;t<=T;t+=.02){const v=lerpK(r.k,t);if(pv!=null&&Math.abs(v-pv)>.06)out.push(['runner',r.f,+t.toFixed(2),+(v-pv).toFixed(2)]);pv=v}}for(const sg of pl.segs){if(sg.k==='hold'){const p=lerpK(pl.F[sg.f].path,sg.a+.001),q=ballAt(pl,sg.a-.005);const d=Math.hypot(p[0]-q[0],p[1]-q[1]);if(d>4)out.push(['hold',sg.f,+sg.a.toFixed(2),+d.toFixed(1)])}}return out},sp:(e,a,d)=>startPlay(e,a,d),pk:b=>pickBase(b),dt:u=>doThrow(u),get chk(){const p=G&&G.play;if(!p)return null;return{ev:p.ev,r:p.runners.map(r=>({f:r.f,to:r.to,arr:r.k[r.k.length-1][0],outAt:r.outAt??null})),marks:p.marks.map(m=>[m.x,m.b,+m.t.toFixed(2)]),tc:+p.tc.toFixed(2),end:+p.end.toFixed(2)}},get mode(){return G&&G.mode},get us(){return G&&battingUs()}};
 }
 </script>
 </body></html>

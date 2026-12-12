@@ -862,13 +862,17 @@ function swing(sp,scr){
  G.call={t:E.perfect?'PERFECT':d<0?'EARLY':'LATE',until:now+700,c:E.perfect?'#4be08b':'#ffd23f'};
  inPlay(E.q,d,E.fw*tk);
 }
+// weak contact sometimes finds a hole anyway: a bloop that drops in front of the outfielders, or a swinging bunt that dies on the grass
+function bleeder(q,ev,ang){if(!(ev==='GO'||ev==='FO')||q>.5||R()>=.15)return null;
+ if(R()<.6){const a=clamp(ang+rint(-8,8),-40,40);return['1B',a,rint(150,185),{bloop:1}]}
+ const a=(ang<0?-1:1)*rint(14,32);return['BUNTH',a,rint(36,46),{dribbler:1}]}
 function inPlay(q,d,fw){
  let ev=evFromQ(q,G.bat,G.opp.o,tune());
  // under the ball (it was above your ring's center) = fly ball, over it = grounder
  const az=G.sw&&G.sw.dz;if(az!=null){if(ev==='GO'&&az>.55)ev='FO';else if(ev==='FO'&&az<-.55)ev='GO'}
  let ang=(clamp(d/fw,-1,1)*38+rint(-7,7))*(hand(G.bat)==='L'?-1:1);
  if(ev==='3B')ang=(ang<0?-1:1)*rint(33,40);if(ev==='2B')ang=(ang<0?-1:1)*rint(18,36);
- ang=clamp(ang,-43,43);contact(ev,ang,distFor(ev,ang));
+ ang=clamp(ang,-43,43);const bl=bleeder(q,ev,ang);if(bl)return contact(...bl);contact(ev,ang,distFor(ev,ang));
 }
 /* You pitch to the CPU */
 function aimPitch(){liveSave('pitch');resetPitch();G.pt=null;G.mode='aim';hud()}
@@ -902,11 +906,12 @@ function aiInPlay(){
  const q=clamp(.7+tune().cpuQual+(skill-pt.q)*.008+(pt.inZ?(pt.edge>.3?.12:0):-.25)+(R()-.5)*.55,0,1.05);
  const ev=evFromQ(q,b,defR());let ang=rint(-42,32);
  if(ev==='3B')ang=(ang<0?-1:1)*rint(33,40);if(ev==='2B')ang=(ang<0?-1:1)*rint(18,36);
+ const bl=bleeder(q,ev,clamp(ang,-43,43));if(bl)return contact(...bl);
  contact(ev,clamp(ang,-43,43),distFor(ev,ang));
 }
 /* shared pitch results */
 const buzz=ms=>{try{if(navigator.vibrate)navigator.vibrate(ms)}catch(e){}};
-function contact(ev,ang,dist){G.contact=true;if(G.swung&&battingUs())buzz(ev==='HR'?[45,30,70]:G.sw&&Math.abs(G.sw.d)<=G.sw.win.perf?45:28);beep(ev==='HR'?990:760,.09,'square',.07);G.flash=performance.now();startPlay(ev,ang,dist)}
+function contact(ev,ang,dist,force){G.contact=true;if(G.swung&&battingUs())buzz(ev==='HR'?[45,30,70]:G.sw&&Math.abs(G.sw.d)<=G.sw.win.perf?45:28);beep(ev==='HR'?990:760,.09,'square',.07);G.flash=performance.now();startPlay(ev,ang,dist,force)}
 function foul(bunt){
  G.contact=true;if(G.swung&&battingUs())buzz(14);G.mode='between';G.call={t:'FOUL',until:performance.now()+700};beep(300,.05);
  if(G.s<2)G.s++;else if(bunt)G.s=3;
@@ -1104,10 +1109,13 @@ function startPlay(ev,ang,dist,force){
   // nobody can get to it: it's through the infield for a base hit
   if(!gp&&!bunt)return startPlay('1B',ang,Math.max(dist,185),{ground:1});
   if(!gp)gp={fk:'P',I:[dir[0]*40,dir[1]*40],tb:gbT(40,true)}}
- if(ev==='FO'){const apex=R()<.25?24:rint(60,100);flyTf=(2*Math.sqrt(2*apex/32.2)+.25)*GS;fp=flyPick(polar(ang,dist),flyTf);fp.apex=apex;
+ // some deep flies are run down on the warning track, at the wall (only where the outfielder can actually get there)
+ let track=0;if(ev==='FO'&&!force.noTrack&&dist>220&&R()<.25){const ap=rint(85,105),tf0=(2*Math.sqrt(2*ap/32.2)+.25)*GS;for(const D of[fenceD(ang)-4,fenceD(ang)-7,fenceD(ang)-10]){const f0=flyPick(polar(ang,D),tf0);if(f0&&f0.spare>=0){track=ap;dist=D;break}}}
+ if(ev==='FO'){const apex=track||(R()<.25?24:rint(60,100));flyTf=(2*Math.sqrt(2*apex/32.2)+.25)*GS;fp=flyPick(polar(ang,dist),flyTf);fp.apex=apex;
   // a flare nobody can run down falls in for a hit
   if(fp.spare<-.25*GS)return startPlay('1B',ang,dist,{ground:0})}
  const adv=advance(ev,G.bases,G.bat,G.outs,!!G.steal),pl=newPl(ev,adv);
+ if(force.dribbler)pl.label='SWINGING BUNT · INFIELD HIT';else if(force.bloop)pl.label='BLOOP SINGLE';else if(track)pl.label='CAUGHT AT THE WALL';
  if(bunt){pl.F['1B'].path=[[0,BUNTFP('1B')]];pl.F['3B'].path=[[0,BUNTFP('3B')]]}
  const out=ev==='GO'||ev==='FO'||ev==='SAC',ground=force.ground!=null?!!force.ground:(ev==='GO'||bunt||(ev==='1B'&&R()<.55));
  // a ground ball base hit finds a hole: if its line runs right at an infielder who'd field it routinely, it goes through the nearest gap instead
@@ -1145,18 +1153,24 @@ function startPlay(ev,ang,dist,force){
   pl.segs.push({k:'fly',a:0,b:tf,p0:S0,p1:[L[0],L[1],24],apex},{k:'gone',a:tf,b:1e9});
   fMove(pl,fk,0,polar(ang,fenceD(ang)-5));pl.tf=tf;pl.tc=tf;
  }else{
-  const apex=ground?0:{'1B':12,'2B':24,'3B':30}[ev]||14,tf=ground?(dist/88+.1)*GS:(2*Math.sqrt(2*apex/32.2)+.15+dist/450)*GS;
+  const apex=ground?0:force.bloop?rint(30,42):{'1B':12,'2B':24,'3B':30}[ev]||14;let tf=ground?(dist/88+.1)*GS:(2*Math.sqrt(2*apex/32.2)+.15+dist/450)*GS;
   // a double or triple in the air has to land where nobody can run it down: over his head toward the wall, or out in the gap
   if(ev!=='1B'&&!ground){const ok=(A,D)=>{const Q=polar(A,D);return['LF','CF','RF'].every(k=>distIn(tf-.05*GS,k)+12<d2(FP(k),Q))};
    if(!ok(ang,dist)){let done=false;const near=['LF','CF','RF'].reduce((a,k)=>d2(FP(k),L)<d2(FP(a),L)?k:a,'CF'),away=Math.sign(ang-Math.atan2(FP(near)[0],FP(near)[1])*180/Math.PI)||(ang<0?-1:1);
     for(const dA of[0,4,8,12,16,20,-4,-8])for(const D of[fenceD(clamp(ang+away*dA,-43,43))-6,dist]){const A=clamp(ang+away*dA,-43,43);if(!done&&ok(A,D)){ang=A;dist=D;done=true}}
     if(!done){dist=fenceD(ang)-5}L=polar(ang,dist);pl.L=L}}
-  if(ground)pl.segs.push({k:'ground',a:0,b:tf,p0:S0,p1:L,n:4,h:3});else pl.segs.push({k:'fly',a:0,b:tf,p0:S0,p1:[L[0],L[1],0],apex});
+  // off the wall: the ball hits the fence in the air, drops off it and caroms back toward the field
+  const carom=!ground&&(force.carom||((ev==='2B'||ev==='3B')&&R()<.5));let CR=null;
+  if(carom){const fw=fenceD(ang),wh=wallH(ang),Lw=polar(ang,fw-.6),hh=rint(2,Math.max(3,wh-1)),ap=Math.max(apex,20),t1=(2*Math.sqrt(2*ap/32.2)+.15+fw/450)*GS,bk=rint(6,12),Lb=polar(ang,fw-bk),t2=.35*GS,jit=rint(-25,25)*Math.PI/180,ba=Math.atan2(-Lw[0],-Lw[1])+jit;
+   pl.segs.push({k:'fly',a:0,b:t1,p0:S0,p1:[Lw[0],Lw[1],hh],apex:ap},{k:'fly',a:t1,b:t1+t2,p0:[Lw[0],Lw[1],hh],p1:[Lb[0],Lb[1],0],apex:1.5});
+   pl.marks.push({t:t1,b:null,x:'OFF THE WALL!'});pl.label=ev==='3B'?'TRIPLE OFF THE WALL!':'DOUBLE OFF THE WALL!';
+   L=Lb;pl.L=L;tf=t1+t2;CR={dir:[Math.sin(ba),Math.cos(ba)],v0:rint(22,34),extra:rint(16,38)}}
+  else if(ground)pl.segs.push({k:'ground',a:0,b:tf,p0:S0,p1:L,n:4,h:3});else pl.segs.push({k:'fly',a:0,b:tf,p0:S0,p1:[L[0],L[1],0],apex});
   // after it lands the ball keeps rolling and slows down (or runs all the way to the wall); it never waits for anybody
   const deep=ev!=='1B',fence=fenceD(ang),dl=dist>=fence-12?0:Math.min(dist,fence-12),
-   extra=ground?(deep?rint(130,200):rint(70,110)):ev==='1B'?rint(40,70):ev==='2B'?rint(80,130):rint(120,180),
-   v0=ground?(deep?72:60):ev==='1B'?46:deep?64:44,dec=v0*v0/(2*extra),len=Math.max(4,Math.min(extra,fence-2.5-Math.hypot(...L))),
-   dirL=[Math.sin(ang*Math.PI/180),Math.cos(ang*Math.PI/180)],
+   extra=CR?CR.extra:force.bloop?rint(6,16):ground?(deep?rint(130,200):rint(70,110)):ev==='1B'?rint(40,70):ev==='2B'?rint(80,130):rint(120,180),
+   v0=CR?CR.v0:force.bloop?18:ground?(deep?72:60):ev==='1B'?46:deep?64:44,dec=v0*v0/(2*extra),len=CR?extra:Math.max(4,Math.min(extra,fence-2.5-Math.hypot(...L))),
+   dirL=CR?CR.dir:[Math.sin(ang*Math.PI/180),Math.cos(ang*Math.PI/180)],
    tAt=x=>{const disc=v0*v0-2*dec*x;return(disc<=0?v0/dec:(v0-Math.sqrt(disc))/dec)*GS},tStop=tf+tAt(len),
    B=t=>{const tau=Math.max(0,(t-tf)/GS),sx=Math.min(len,tau<v0/dec?v0*tau-.5*dec*tau*tau:extra);return[L[0]+dirL[0]*sx,L[1]+dirL[1]*sx]};
   // each outfielder: earliest moment he can be standing where the ball is; on balls in the gap or to the wall that's when it stops
@@ -1169,6 +1183,7 @@ function startPlay(ev,ang,dist,force){
   if(d2(P,BASES[2])>200){const rel=P[0]<0?'SS':'2B',oth=rel==='SS'?'2B':'SS',dd=d2(BASES[2],P);pl.relay=rel;fMove(pl,rel,REACT+.25*GS,lerp2(BASES[2],P,clamp((dd-140)/dd,.25,.6)));fMove(pl,oth,REACT+.2*GS,BASES[2])}
   if(ground){let bd=1e9,dv=null;for(const k of IFK){const p=FP(k),u=clamp((p[0]*L[0]+p[1]*L[1])/(dist*dist),0,1),q=[L[0]*u,L[1]*u],dd=d2(p,q);if(dd<bd&&dd<26){bd=dd;dv={k,q,u}}}
    if(dv){const tt=tf*dv.u;fMove(pl,dv.k,Math.max(REACT,tt-.38),lerp2(FP(dv.k),dv.q,.85),'dive');fAct(pl,dv.k,tt,tt+.9,'dive',dv.q)}}
+  if(force.bloop){const k=['SS','2B','1B','3B'].reduce((a,x)=>d2(FP(x),L)<d2(FP(a),L)?x:a,'SS'),tgt=lerp2(FP(k),L,.88);fMove(pl,k,REACT,tgt,'run');fAct(pl,k,Math.max(REACT+.3,tf-.2*GS),tf+.9*GS,'dive',L)}
   const dest=adv.mv.find(m=>m.f===0).t;if(!(pl.relay&&dest<2))fMove(pl,dest>=3?'C':dest===2?'3B':(ang<0?'SS':'2B'),REACT+.2,dest>=3?BASES[4]:dest===2?BASES[3]:BASES[2]);
  }
  mkRunners(pl);
@@ -1330,7 +1345,7 @@ function finishPlay(){
  const{ev,adv:a,infield}=G.play;
  addOuts(a.o);G.bases=G.outs<3?a.nb:[null,null,null];addRuns(a.runs);rec(G.bat,ev,a);G.steal=null;G.lastPlay=G.play;G.play=null;
  let t={HR:'HOME RUN!','3B':'TRIPLE!','2B':'DOUBLE!','1B':infield?'INFIELD HIT':'SINGLE',GO:'GROUNDOUT',FO:'FLYOUT',SAC:'SAC BUNT',BUNTH:'BUNT SINGLE',E:'THROWING ERROR',FC:'FIELDER\'S CHOICE'}[ev];
- if(ev==='GO'&&a.o===2)t='DOUBLE PLAY';if(G.lastPlay.note)t+=' · '+G.lastPlay.note;if(ev==='FO'&&a.runs)t='SAC FLY';if(ev==='HR'&&a.runs===4)t='GRAND SLAM!';
+ if(G.lastPlay.label)t=G.lastPlay.label;if(ev==='GO'&&a.o===2)t='DOUBLE PLAY';if(G.lastPlay.note)t+=' · '+G.lastPlay.note;if(ev==='FO'&&a.runs)t='SAC FLY';if(ev==='HR'&&a.runs===4)t='GRAND SLAM!';
  if(ev==='HR'&&battingUs()){beep(523,.12);setTimeout(()=>beep(659,.12),130);setTimeout(()=>beep(784,.25),260)}
  say(t,a.rbi?`${a.rbi} RBI`:'',ev==='HR'?1800:1150,afterPA);
 }
@@ -3455,7 +3470,7 @@ function migrate(){let ch=0;const all=[...S.players,...(S.recruits||[]).map(r=>r
  if(!S.velo2){for(const p of all)if(p.t==='P'&&p.ars&&p.ars.length){const nf=fbVel(p,S.me),d=nf-p.ars[0].v-(p.ars[0].k==='SI'?-1:0);p.ars.forEach(a=>a.v=Math.min(99,a.v+d))}S.velo2=1;ch=1}
  if(ch)save()}
 titleLoop();
-window.__ob={get G(){return G},endPitch:()=>endPitch(),canSteal:()=>canStealFrom(),setF:pk=>{setField(pk);BG=null},fspecOm:()=>fieldSpec(null),fspec:ti=>fieldSpec(parkFor(ti,false,false)),fieldPic:(ti,om,cy,cz,p,F,H0)=>{const pk=parkFor(ti,!!om,false);setField(pk);const cv=document.createElement('canvas');cv.width=W;cv.height=H;const c=cv.getContext('2d');const sv={...cam};Object.assign(cam,{x:0,y:cy??-150,z:cz??230,p:p??.62,F:F??330,H0:H0??20});cc=Math.cos(cam.p);cs=Math.sin(cam.p);c.fillStyle='#0b1a12';c.fillRect(0,0,W,H);const keep=G.park;G.park=pk;try{drawFieldOnly(c)}finally{G.park=keep;Object.assign(cam,sv);cc=Math.cos(cam.p);cs=Math.sin(cam.p);setField(keep)}return cv.toDataURL()},swing:(x,z)=>swing(x==null?null:{x,z}),liveSave:a=>liveSave(a),vt:{off:()=>offseason(),mkRecruits,leaders,confMid,postVenue,postHome,h2hCreate,h2hPlay,lgRefresh,H2H,simAB,parkBG,parkFor,sceneOf,OV,ovr,newGame,TEAMS,newCareer,velBase,roleOf,P,bestPen,penSpot,setRoles},ss:()=>startSteal(),get S(){return S},L:{computeRPI,result,resetLeague,pWin},pm:id=>playerModal(id),gp:(a,b)=>groundPick(a,b),rch:a=>{const dv=[Math.sin(a*Math.PI/180),Math.cos(a*Math.PI/180)];for(const k of IFK)for(let d=40;d<=150;d+=3){const q=[dv[0]*d,dv[1]*d];if(runT(d2(FP(k),q),k)<=(d/88)*GS+.05-.05*GS)return true}return false},gaps:()=>{const pl=G.play||G.lastPlay;if(!pl)return null;const out=[];const T=pl.end||8;let prev=null;for(let t=0;t<=T;t+=.02){const b=ballAt(pl,t);if(prev){const d=Math.hypot(b[0]-prev[0],b[1]-prev[1]);if(d>9){const sg=pl.segs.find(x=>t<=x.b);out.push([+t.toFixed(2),+d.toFixed(1),sg&&sg.k])}}prev=b}for(const r of pl.runners||[]){let pv=null;for(let t=0;t<=T;t+=.02){const v=lerpK(r.k,t);if(pv!=null&&Math.abs(v-pv)>.06)out.push(['runner',r.f,+t.toFixed(2),+(v-pv).toFixed(2)]);pv=v}}for(const sg of pl.segs){if(sg.k==='hold'){const p=lerpK(pl.F[sg.f].path,sg.a+.001),q=ballAt(pl,sg.a-.005);const d=Math.hypot(p[0]-q[0],p[1]-q[1]);if(d>4)out.push(['hold',sg.f,+sg.a.toFixed(2),+d.toFixed(1)])}}return out},sp:(e,a,d)=>startPlay(e,a,d),pk:b=>pickBase(b),dt:u=>doThrow(u),get chk(){const p=G&&G.play;if(!p)return null;return{ev:p.ev,r:p.runners.map(r=>({f:r.f,to:r.to,arr:r.k[r.k.length-1][0],outAt:r.outAt??null})),marks:p.marks.map(m=>[m.x,m.b,+m.t.toFixed(2)]),tc:+p.tc.toFixed(2),end:+p.end.toFixed(2)}},get mode(){return G&&G.mode},get us(){return G&&battingUs()}};
+window.__ob={get G(){return G},contact:(e,a,d,f)=>contact(e,a,d,f),endPitch:()=>endPitch(),canSteal:()=>canStealFrom(),setF:pk=>{setField(pk);BG=null},fspecOm:()=>fieldSpec(null),fspec:ti=>fieldSpec(parkFor(ti,false,false)),fieldPic:(ti,om,cy,cz,p,F,H0)=>{const pk=parkFor(ti,!!om,false);setField(pk);const cv=document.createElement('canvas');cv.width=W;cv.height=H;const c=cv.getContext('2d');const sv={...cam};Object.assign(cam,{x:0,y:cy??-150,z:cz??230,p:p??.62,F:F??330,H0:H0??20});cc=Math.cos(cam.p);cs=Math.sin(cam.p);c.fillStyle='#0b1a12';c.fillRect(0,0,W,H);const keep=G.park;G.park=pk;try{drawFieldOnly(c)}finally{G.park=keep;Object.assign(cam,sv);cc=Math.cos(cam.p);cs=Math.sin(cam.p);setField(keep)}return cv.toDataURL()},swing:(x,z)=>swing(x==null?null:{x,z}),liveSave:a=>liveSave(a),vt:{off:()=>offseason(),mkRecruits,leaders,confMid,postVenue,postHome,h2hCreate,h2hPlay,lgRefresh,H2H,simAB,parkBG,parkFor,sceneOf,OV,ovr,newGame,TEAMS,newCareer,velBase,roleOf,P,bestPen,penSpot,setRoles},ss:()=>startSteal(),get S(){return S},L:{computeRPI,result,resetLeague,pWin},pm:id=>playerModal(id),gp:(a,b)=>groundPick(a,b),rch:a=>{const dv=[Math.sin(a*Math.PI/180),Math.cos(a*Math.PI/180)];for(const k of IFK)for(let d=40;d<=150;d+=3){const q=[dv[0]*d,dv[1]*d];if(runT(d2(FP(k),q),k)<=(d/88)*GS+.05-.05*GS)return true}return false},gaps:()=>{const pl=G.play||G.lastPlay;if(!pl)return null;const out=[];const T=pl.end||8;let prev=null;for(let t=0;t<=T;t+=.02){const b=ballAt(pl,t);if(prev){const d=Math.hypot(b[0]-prev[0],b[1]-prev[1]);if(d>9){const sg=pl.segs.find(x=>t<=x.b);out.push([+t.toFixed(2),+d.toFixed(1),sg&&sg.k])}}prev=b}for(const r of pl.runners||[]){let pv=null;for(let t=0;t<=T;t+=.02){const v=lerpK(r.k,t);if(pv!=null&&Math.abs(v-pv)>.06)out.push(['runner',r.f,+t.toFixed(2),+(v-pv).toFixed(2)]);pv=v}}for(const sg of pl.segs){if(sg.k==='hold'){const p=lerpK(pl.F[sg.f].path,sg.a+.001),q=ballAt(pl,sg.a-.005);const d=Math.hypot(p[0]-q[0],p[1]-q[1]);if(d>4)out.push(['hold',sg.f,+sg.a.toFixed(2),+d.toFixed(1)])}}return out},sp:(e,a,d)=>startPlay(e,a,d),pk:b=>pickBase(b),dt:u=>doThrow(u),get chk(){const p=G&&G.play;if(!p)return null;return{ev:p.ev,r:p.runners.map(r=>({f:r.f,to:r.to,arr:r.k[r.k.length-1][0],outAt:r.outAt??null})),marks:p.marks.map(m=>[m.x,m.b,+m.t.toFixed(2)]),tc:+p.tc.toFixed(2),end:+p.end.toFixed(2)}},get mode(){return G&&G.mode},get us(){return G&&battingUs()}};
 }
 </script>
 </body></html>

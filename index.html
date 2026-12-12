@@ -856,9 +856,11 @@ function swing(sp,scr){
  const tk=dist<=1?1.5-.25*dist:1,E=swingEval(tune(),b,pt,d/tk,S.morale,S.fac.cages);SW.win={perf:E.perf*tk,good:E.good*tk,fw:E.fw*tk};SW.tk=tk;
  {const dz=pt.tz-A0.z;SW.dist=dist;SW.dz=dz/SW.ring.rz;
   if(E.res!=='whiff'){if(dist>1.25)E.res='whiff';else if(dist>1){E.res=R()<.7?'foul':'play';E.q=(E.q||.3)*.35;E.perfect=false}else if(E.res==='play'){E.q*=1-.45*dist*dist;if(dist>.55)E.perfect=false}}}
+ // barreled: (near-)perfect timing with the ball in the middle of your ring is never a foul or a miss, on any difficulty
+ SW.barrel=Math.abs(d)<=SW.win.perf*1.5&&dist<=.5;if(SW.barrel){E.res='play';E.q=Math.max(E.q||0,1);E.perfect=true}
  if(E.res==='whiff'){SW.res='SWING & MISS';G.whiff=true;beep(110,.06);return}
  if(E.res==='foul'){SW.res='FOUL BALL';return foul(false)}
- SW.res='IN PLAY';
+ SW.res=SW.barrel?'BARRELED':'IN PLAY';
  G.call={t:E.perfect?'PERFECT':d<0?'EARLY':'LATE',until:now+700,c:E.perfect?'#4be08b':'#ffd23f'};
  inPlay(E.q,d,E.fw*tk);
 }
@@ -872,7 +874,9 @@ function inPlay(q,d,fw){
  const az=G.sw&&G.sw.dz;if(az!=null){if(ev==='GO'&&az>.55)ev='FO';else if(ev==='FO'&&az<-.55)ev='GO'}
  let ang=(clamp(d/fw,-1,1)*38+rint(-7,7))*(hand(G.bat)==='L'?-1:1);
  if(ev==='3B')ang=(ang<0?-1:1)*rint(33,40);if(ev==='2B')ang=(ang<0?-1:1)*rint(18,36);
- ang=clamp(ang,-43,43);const bl=bleeder(q,ev,ang);if(bl)return contact(...bl);contact(ev,ang,distFor(ev,ang));
+ // a barreled ball is a home run or extra bases: more power, more home runs
+ if(G.sw&&G.sw.barrel&&!['HR','2B','3B'].includes(ev)){const b=G.bat;ev=R()<clamp(.3+(b.pow-50)/100,.15,.7)?'HR':(b.spd>=65&&R()<.2?'3B':'2B');ang=(clamp(d/fw,-1,1)*30+rint(-6,6))*(hand(b)==='L'?-1:1);if(ev!=='HR')ang=(ang<0?-1:1)*rint(18,36)}
+ ang=clamp(ang,-43,43);const bl=G.sw&&G.sw.barrel?null:bleeder(q,ev,ang);if(bl)return contact(...bl);contact(ev,ang,distFor(ev,ang));
 }
 /* You pitch to the CPU */
 function aimPitch(){liveSave('pitch');resetPitch();G.pt=null;G.mode='aim';hud()}

@@ -2580,7 +2580,8 @@ function pmRun(lab){const me=pmMe(),us=battingUs(),log=[];G.simAB=false;G.pmFiel
   const ev=us?simPA(b,G.opp.o+rint(-3,3),G.opp.o):simPA(b,pitchR(),defR());
   if(!us&&['GO','FO','1B','2B','3B'].includes(ev)){let ang=rint(-42,32);if(ev==='3B')ang=(ang<0?-1:1)*rint(33,40);if(ev==='2B')ang=(ang<0?-1:1)*rint(18,36);ang=clamp(ang,-43,43);
    let fk=pmFielder(ev,ang),igr=false;if(ev==='1B'&&IFK2.includes(S.pm.pos)&&R()<.45&&pmFielder('GO',ang)===S.pm.pos){fk=S.pm.pos;igr=true}
-   if(S.pm.pos!=='P'&&fk===S.pm.pos){G.bat=b;return go(lab,`${sn(b)} hits it your way!`,()=>pmFieldLive(b,ev,igr))}}
+   if(S.pm.pos!=='P'&&fk===S.pm.pos){G.bat=b;return go(lab,`${sn(b)} hits it your way!`,()=>pmFieldLive(b,ev,igr))}
+   if(['2B','3B'].includes(ev)&&((S.pm.pos==='SS'&&['LF','CF'].includes(fk))||(S.pm.pos==='2B'&&fk==='RF'))&&G.outs<2&&R()<.6){G.bat=b;return go(lab,`${sn(b)} rips one into the gap! You're the cutoff.`,()=>pmFieldLive(b,ev,false,{ang,of:fk}))}}
   const a=advance(ev,G.bases,b,G.outs,false);G.outs+=a.o;G.bases=G.outs<3?a.nb:[null,null,null];
   if(!us){G.pc+=rint(3,5);creditP(a.o,0)}addRuns(a.runs);rec(b,ev,a);if(us)G.bi++;else G.obi++;
   if(a.runs)log.push(`${sn(b)} ${EVW[ev]||ev}${a.runs?`, ${a.runs} score${a.runs>1?'':'s'}`:''}`);
@@ -2725,13 +2726,14 @@ function pmHsOrder(){if(!S.pm||pmLvl()!=='hs')return;const me=pmMe();if(!me)retu
  else if(S.def[S.pm.pos]!==me.id){for(const k in S.def)if(S.def[k]===me.id)S.def[k]=null;S.def[S.pm.pos]=me.id;fixDef()}
  const slot=me.spd>=Math.max(me.con,me.pow)?0:me.pow>me.con?2:1;S.hO=S.hO.filter(i=>i!==me.id);S.hO.splice(slot,0,me.id)}
 // a ball hit to you in a Player Mode game: play it in the fielding view, then put the result into the game
-function pmFieldLive(b,ev,igr){G.mode='pmfield';$('#banner').hidden=true;
- prGame({me:S.pm.pos,ev,igr,bat:b,bases:G.bases.slice(),outs:G.outs,uMe:G.uMe,uOp:G.uOp,homeTi:G.home?S.me:G.opp.ti,tier:prTier(),cb:res=>pmFieldApply(b,res)})}
+window.__relay=(ev,ang,of)=>{const b=G.bat||lineup()[0];G.bases=[R()<.5?b:null,null,null];pmFieldLive(b,ev,false,{ang,of})};
+function pmFieldLive(b,ev,igr,relay){G.mode='pmfield';$('#banner').hidden=true;
+ prGame({me:S.pm.pos,ev,igr,relay,bat:b,bases:G.bases.slice(),outs:G.outs,uMe:G.uMe,uOp:G.uOp,homeTi:G.home?S.me:G.opp.ti,tier:prTier(),cb:res=>pmFieldApply(b,res)})}
 function pmFieldApply(b,res){let a,evR;const o0=G.outs;
  if(res.ev){evR=res.ev;a=advance(evR,G.bases,b,G.outs,false)}
  else{const nb=[null,null,null];let o=0,runs=0;const outs=res.run.filter(r=>r.out).length;
-  for(const r of res.run){if(r.out){o++;continue}let to=r.stay?Math.min(4,r.from+(o0+outs<3?1:0)):r.to;if(r.bat)to=1;if(to>=4)runs++;else if(to>=1)nb[to-1]=r.p}
-  if(o0+o>=3)runs=0;a={nb,runs,o,mv:[],rbi:res.kind==='E'?0:runs};evR=o||res.kind==='E'?'GO':'1B';if(res.kind==='E')errInc()}
+  for(const r of res.run){if(r.out){o++;continue}let to=r.stay?Math.min(4,r.from+(o0+outs<3?1:0)):r.to;if(r.bat&&!res.relay)to=1;if(to>=4)runs++;else if(to>=1)nb[to-1]=r.p}
+  if(o0+o>=3)runs=0;a={nb,runs,o,mv:[],rbi:res.kind==='E'?0:runs};evR=res.relay?res.ev0:o||res.kind==='E'?'GO':'1B';if(res.kind==='E')errInc()}
  G.outs+=a.o;G.bases=G.outs<3?a.nb:[null,null,null];G.pc+=rint(3,5);creditP(a.o,0);addRuns(a.runs);rec(b,evR,a);G.obi++;
  const txt=`${res.msg||''}${a.runs?` · ${a.runs} score${a.runs>1?'':'s'}`:''}`;
  if(walkoff())return say('WALK-OFF LOSS',`${G.opp.n} wins it`,1800,endGame);
@@ -3133,7 +3135,7 @@ function prUpdate(dt){if(PR.pre)return prPreStep(dt);const P=PR,b=P.ball,me=P.F[
  if(R2&&!P.ofHas&&!P.held&&!P.thr&&P.phase==='live'){const o=P.F[P.of];if(Math.hypot(o.x-b.x,o.y-b.y)<3&&b.z<6){P.ofHas=true;P.held=P.of;P.tHeld=P.t+.45;
    // make it a bang-bang play: runners are timed against a well-lined-up relay with a good throw
    {const tg=PRB[P.target],c=P.cut,d1=Math.hypot(c[0]-o.x,c[1]-o.y),d2=Math.hypot(tg[0]-c[0],tg[1]-c[1]),ideal=.45+d1/(82*1.4667)+.18+.25+d2/(85*1.4667)+.15,bias={easy:.45,med:.2,hard:0,ws:-.15}[prDiff];
-    for(const r of P.run){if(r.done)continue;const left=(1-r.prog)*90*(r.to-r.from),tt=Math.max(.8,ideal+bias+rn(-.55,.55)-(r.bat&&P.target==='H'?.9:0));r.spd=clamp(left/tt,18,34)}}P.msg=`${P.of} HAS IT`;P.sub='Get out for the cut · line up with '+(P.target==='H'?'home':'third')}}
+    for(const r of P.run){if(r.done)continue;const left=(1-r.prog)*90*(r.to-r.from),tt=Math.max(.8,ideal+bias+rn(-.55,.55)-(r.bat&&P.target==='H'?.9:0));let sp=left/tt;if(sp>30){r.prog=Math.max(r.prog,1-30*tt/(90*(r.to-r.from)));sp=30}r.spd=clamp(sp,18,34)}}P.msg=`${P.of} HAS IT`;P.sub='Get out for the cut · line up with '+(P.target==='H'?'home':'third')}}
  if(R2&&P.held===P.of&&P.t>=P.tHeld&&!P.thr){const o=P.F[P.of],d=Math.hypot(me.x-o.x,me.y-o.y),err=(d>200?3:1.2)+R()*(d>200?4:2),a=R()*6.283,tg=[me.x+Math.cos(a)*err,me.y+Math.sin(a)*err];
   P.thr={base:null,from:'OF',a:[o.x,o.y],b:tg,u:0,dur:d/(82*1.4667)+.18,arc:Math.min(26,d/9),err,low:d>210,mph:82};P.held=null;o.act='throw2';P.msg='HERE IT COMES';P.sub=d>210?'Long throw, it\'ll bounce':'Catch it on the line'}
  if(P.held&&P.held!==P.of){const h=P.F[P.held];b.x=h.x;b.y=h.y;b.z=3.2}else if(P.held===P.of){const h=P.F[P.of];b.x=h.x;b.y=h.y;b.z=3.2}
@@ -3171,8 +3173,8 @@ function prArrive(){const P=PR,T=P.thr;P.thr=null;const base=T.base,ck=prCover(b
  const runner=P.run.find(r=>!r.out&&!r.done&&BN[r.to]===base);
  if(!caught){P.marks.push({b:base,x:'E',age:0});P.msg='ERROR';P.err=true;P.sub=`${how} · ${T.mph} mph`;P.run.forEach(r=>{if(!r.out){r.done=true;r.safe=true}});P.phase='done';prEnd();return}
  P.held=ck;P.tHeld=P.t+.3;
- if(runner){const left=(1-runner.prog)*90*(runner.to-runner.from)/runner.spd;runner.out=true;runner.done=true;P.marks.push({b:base,x:'OUT',age:0});P.outs++;P.repOuts++;
-  P.msg=P.repOuts===2?'DOUBLE PLAY!':`OUT AT ${base==='H'?'HOME':base==='1B'?'FIRST':base==='2B'?'SECOND':'THIRD'}`;P.sub=`by ${left.toFixed(2)} s · ${T.mph} mph${how?' · '+how:''}`;
+ if(runner){const left=(1-runner.prog)*90*(runner.to-runner.from)/runner.spd;runner.out=true;runner.done=true;P.marks.push({b:base,x:'OUT',age:0});P.outs++;P.repOuts++;if(P.game&&T.from===P.me)P.myA=true;
+  P.msg=P.repOuts===2?'DOUBLE PLAY!':`OUT AT ${base==='H'?'HOME':base==='1B'?'FIRST':base==='2B'?'SECOND':'THIRD'}`;if(P.myA&&P.type==='relay')P.msg='ASSIST! '+P.msg;P.sub=`by ${left.toFixed(2)} s · ${T.mph} mph${how?' · '+how:''}`;
   if(base==='2B'&&P.dp){const bat=P.run.find(r=>r.bat&&!r.done);if(bat){setTimeout(()=>{if(!PR||PR!==P)return;const h=prHold('1B');h.p=h.g0+R()*h.gw*1.15;P.tHeld=0;prThrow('1B')},380)}}}
  else{const late=P.run.find(r=>BN[r.to]===base&&r.safe);if(late){P.marks.push({b:base,x:'SAFE',age:0});P.msg=P.repOuts?'ONE OUT · SAFE AT FIRST':'SAFE';P.sub=`Too late · ${T.mph} mph${how?' · '+how:''}`}
   else{P.msg='NO PLAY THERE';P.sub='Nobody was going to that base'}}
@@ -3186,7 +3188,13 @@ function prDraw(){const c=pcx,P=PR;if(!P)return;const b=P.ball,me=P.F[P.me];
  // the game's field camera, aimed between the ball and you
  const BV=prView==='behind';
  const MIR=BV&&prMirror();
- if(BV&&MIR){ROT=300;const rx=-(me.x*.8+(P.pre?0:b.x)*.2),ry=300-me.y;cam.x=rx;cam.y=ry-40;cam.z=26;cam.p=.2;cam.F=330;cam.H0=100}
+ if(BV&&MIR){ROT=300;
+  // when a throw is coming up or in the air, pan to keep the thrower, the ball and the man covering all in view
+  const tk=P.thr?P.thr.base:P.hold?P.hold.base:P.queued||null,tf=tk?P.F[prCover(tk)]:null,src=P.thr?b:(P.held?P.F[P.held]:me);
+  let fx,back=40,zz=26;if(tf&&src){fx=(src.x+tf.x)/2;const span=Math.hypot(src.x-tf.x,src.y-tf.y);back=70+clamp(span-40,0,160)*.5;zz=34+clamp(span-40,0,160)*.15}else fx=me.x*.8+(P.pre?0:b.x)*.2;
+  const now2=performance.now(),dtc=Math.min(.1,(now2-(P.camT||now2))/1000);P.camT=now2;
+  P.camX=P.camX==null?fx:P.camX+(fx-P.camX)*Math.min(1,dtc*5);P.camB=P.camB==null?back:P.camB+(back-P.camB)*Math.min(1,dtc*4);P.camZ=P.camZ==null?zz:P.camZ+(zz-P.camZ)*Math.min(1,dtc*4);
+  const ry=300-me.y;cam.x=-P.camX;cam.y=ry-P.camB;cam.z=P.camZ;cam.p=.2;cam.F=330;cam.H0=100}
  else if(BV){ROT=0;cam.x=me.x*.75+b.x*.25;cam.y=me.y-38;cam.z=15;cam.p=.12;cam.F=330;cam.H0=150}
  else{ROT=0;const f=[P.cam.x,P.cam.y,0],fy=clamp(f[1],30,360),fx=clamp(f[0]*.85,-200,200);cam.x=fx;cam.y=fy-FC.D*Math.cos(FC.p);cam.z=FC.D*Math.sin(FC.p);cam.p=FC.p;cam.F=FC.F;cam.H0=FC.H0}
  cc=Math.cos(cam.p);cs=Math.sin(cam.p);
@@ -3218,17 +3226,17 @@ function prDraw(){const c=pcx,P=PR;if(!P)return;const b=P.ball,me=P.F[P.me];
  for(const m of P.marks){if(m.age>1.3)continue;const q=proj(PRB[m.b][0],PRB[m.b][1],0);if(q)txt(c,m.x,q[0],q[1]-26,m.x==='OUT'?'#ff6b5a':m.x==='E'?'#ffd23f':'#6fe06a','center',8)}
  if(P.queued&&!P.hold)txt(c,`THROW TO ${P.queued==='H'?'HOME':P.queued} QUEUED`,W/2,H-22,'#ffd23f','center',5,null);
  // throw meter: fills while you hold a base; let go in the green
- if(P.hold){const x=W/2-60,y=H-34;panel(c,x-6,y-14,132,30);txt(c,`TO ${P.hold.base==='H'?'HOME':P.hold.base}`,x,y-3,'#c9c9d6','left',5,null);
+ if(P.hold){const x=W/2-60,y=P.game&&G&&G.sc?84:46;panel(c,x-6,y-14,132,30);txt(c,`TO ${P.hold.base==='H'?'HOME':P.hold.base}`,x,y-3,'#c9c9d6','left',5,null);
   const g0=P.hold.g0,gw=P.hold.gw,g1=g0+gw;txt(c,`${Math.round(P.hold.d)} FT`,x+120,y-3,P.hold.d>150?'#ffd23f':'#c9c9d6','right',5,null);px(c,x,y,120,7,'#262b48');px(c,x+120*g0/1.3,y,120*gw/1.3,7,'#3fc46b');px(c,x+120*g1/1.3,y,120-120*g1/1.3,7,'#e0314d');px(c,x+120*P.hold.p/1.3-1,y-3,2,13,'#fff')}
  // in a real game: the same score bug, Rapsodo card and exit velo strip as the hitting view
  const GM=!!(P.game&&G&&G.sc),my=GM?42:4;
- if(GM){ROT=0;drawBug(c);if(P.rap&&(!P.pre||P.pre.t>P.pre.rel))rapCard(c,P.rap);
+ if(GM){ROT=0;drawBug(c);
   if(!P.pre&&P.bb){const x0=158,y0=6,w=140,h=28;panel(c,x0,y0,w,h);c.fillStyle='rgba(12,13,20,.7)';c.fillRect(x0+2,y0+2,w-4,h-4);
    [['EXIT VELO',P.bb.ev.toFixed(1)],['LA',`${P.bb.la}°`],['DIST',`${P.bb.d} FT`]].forEach(([k,v],i)=>{const cx=x0+22+i*48;txt(c,k,cx,y0+11,'#9aa0b4','center',4,null);txt(c,v,cx,y0+23,i?'#fff':'#ffd23f','center',6,null)})}}
  // top line: what happened
  panel(c,W/2-110,my,220,30);txt(c,P.pre?'READY':P.msg||(P.phase==='live'?`${P.ev} MPH ${P.type==='relay'?'· IN THE GAP':P.dp?'· RUNNER ON 1ST':''}`:''),W/2,my+13,P.msg.startsWith('OUT')||P.msg.includes('FIELD')||P.msg.includes('STOP')?'#4be08b':P.msg?'#ffd23f':'#fff','center',6,null);
  txt(c,P.sub||(P.pre?'Here\'s the pitch':P.phase==='live'?(P.type==='relay'?'Go out for the cut':'Get in front of it'):''),W/2,my+24,'#c9c9d6','center',4,null);
-if(P.assist>.05&&P.phase==='live')txt(c,'ASSIST',W/2,my+40,'#9fd6ff','center',4,null);
+if(P.assist>.05&&P.phase==='live'&&!P.held&&!P.thr)txt(c,'ASSIST',W/2,my+40,'#9fd6ff','center',4,null);
  ROT=0;
  if(!GM){txt(c,`${P.outs} OUTS · ${P.reps} BALLS`,W-6,12,'#c9c9d6','right',4,null);if(P.lastThrow&&P.phase!=='live')txt(c,P.lastThrow,W-6,22,'#9fd6ff','right',4,null)}else if(P.lastThrow&&P.phase!=='live')txt(c,P.lastThrow,W/2,my+40,'#9fd6ff','center',4,null)}
 /* ---- the same fielding, live in a Player Mode game: the ball hit to your position, the real runners, the real park ---- */
@@ -3244,6 +3252,17 @@ function prGame(o){const F={};for(const k of POSK)F[k]={x:POS[k][0],y:POS[k][1],
   else{const s2=Math.sign(me[0]||(R()<.5?-1:1))*(R()<.5?1:-1),a=a0+s2*rn(.16,.3),dd=Math.min(fenceD(a*180/Math.PI)-rn(5,40),Math.hypot(...me)+rn(20,60));L=[Math.sin(a)*dd,Math.cos(a)*dd];T=e==='3B'?rn(2.8,3.6):rn(2.4,3.3)}
   const z0=3;P.ev=Math.round(e==='FO'?rn(82,100):rn(92,108));P.fly=true;P.ball={x:0,y:2,z:z0,vx:L[0]/T,vy:(L[1]-2)/T,vz:(16.1*T*T-z0)/T,air:1}}
  // runners: the batter, plus whoever is on base (forced runners run on a grounder; on a fly ball only the batter goes)
+ if(o.relay){const a=clamp(o.relay.ang,-42,42),ar=a*Math.PI/180,fd=fenceD(a)-rn(4,24),lx=Math.sin(ar)*fd,ly=Math.cos(ar)*fd,T=rn(2.4,3.1),bs=o.bases;
+  P.type='relay';P.of=o.relay.of;P.ofHas=false;P.ev=Math.round(rn(96,108));P.ball={x:0,y:2,z:3,vx:lx/T,vy:(ly-2)/T,vz:(16.1*T*T-3)/T,air:1};
+  const run=[];let target;
+  // anyone ahead scores; the runner from first tries to score, or the batter tries to stretch it
+  if(bs[2])run.push({from:3,to:4,prog:0,spd:spd(bs[2]),t0:0,p:bs[2]});if(bs[1])run.push({from:2,to:4,prog:0,spd:spd(bs[1]),t0:0,p:bs[1]});
+  if(bs[0]){run.push({from:1,to:4,prog:0,spd:spd(bs[0]),t0:0,p:bs[0]});run.push({from:0,to:o.ev==='3B'?3:2,prog:0,spd:spd(o.bat),t0:.3,bat:1,p:o.bat});target='H'}
+  else{run.push({from:0,to:3,prog:0,spd:spd(o.bat),t0:.3,bat:1,p:o.bat});target='3B'}
+  P.run=run;P.target=target;P.dp=false;P.force={};const tg=PRB[target],tot=Math.hypot(lx-tg[0],ly-tg[1]),k=clamp(165/tot,.38,.62);P.cut=[lx+(tg[0]-lx)*k,ly+(tg[1]-ly)*k];
+  P.bb={ev:P.ev+R(),la:rint(14,26),d:Math.round(Math.hypot(lx,ly))};
+  prPre();show('#prac');for(const id of['#pExit','#pDiff','#pPark','#pNext'])$(id).hidden=true;$('#pNext').textContent='CONTINUE';try{if(S&&S.diff&&PRA[S.diff])prDiff=S.diff}catch(e){}
+  if(!prRaf)prRaf=requestAnimationFrame(prLoop);return}
  const bs=o.bases,run=[{from:0,to:1,prog:0,spd:spd(o.bat),t0:.35,bat:1,p:o.bat}],force={};
  const f1=!!bs[0],f2=f1&&!!bs[1],f3=f2&&!!bs[2];
  [[bs[0],1,f1],[bs[1],2,f2],[bs[2],3,f3]].forEach(([p,b0,fc])=>{if(!p)return;const go=IF?fc:!P.fly||o.ev!=='FO';const r={from:b0,to:go?b0+1:b0,prog:0,spd:spd(p),t0:.1,p,stay:!go,done:!go,safe:!go};run.push(r);if(go&&IF)force[BN[b0+1]]=1});
@@ -3256,7 +3275,7 @@ function prGame(o){const F={};for(const k of POSK)F[k]={x:POS[k][0],y:POS[k][1],
  if(!prRaf)prRaf=requestAnimationFrame(prLoop)}
 function prGameDone(){const P=PR;if(!P||!P.game||P.gone)return;P.gone=true;clearTimeout(prEnd.t);const o=P.game;cancelAnimationFrame(prRaf);prRaf=0;
  let res;if(P.fly)res=P.caught?{ev:'FO'}:{ev:P.hitEv||(o.ev==='FO'?'1B':o.ev)};else if(P.through)res={ev:'1B'};else res={kind:P.err?'E':'IF',run:P.run};
- res.msg=P.msg;PR=null;show(o.back||'#game');o.cb(res)}
+ res.msg=P.msg;if(P.type==='relay'&&!res.ev){res.relay=1;res.ev0=o.ev}if(P.myA){const me2=pmMe();if(me2)me2.ast=(me2.ast||0)+1}PR=null;show(o.back||'#game');o.cb(res)}
 // where the live fielding view's park comes from
 function prTier(){if(G&&G.park&&G.park.omaha)return 4;if(LGK==='hs')return 0;if(LGK==='juco')return 1;const h=G?(G.home?S.me:G.opp.ti):S.me,pr=prestigeOf(h);return pr<.33?1:pr<.62?2:3}
 function prLoop(){if(!PR){prRaf=0;return}const now=performance.now(),dt=Math.min(.05,(now-(PR.last||now))/1000);PR.last=now;prUpdate(dt);

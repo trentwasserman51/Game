@@ -2356,14 +2356,31 @@ function sbRender(c,tier,st,w,h,pk){const T=pk.trim||S.col[0],o=2,cols=sbCols(st
  const ly=vy+vh+2;c.fillStyle='#0b0d14';c.fillRect(o+3,ly,w-6,o+h-2-ly);lineRows(o+5,ly+4,46,(w-6-46-4-30)/9,10,7,4,6,true)}
 /* ---- HUD drawn into the canvas ---- */
 function panel(c,x,y,w,h){c.fillStyle='rgba(18,20,30,.86)';c.fillRect(x,y,w,h);c.strokeStyle='#000';c.lineWidth=1;c.strokeRect(x+.5,y+.5,w-1,h-1);c.strokeStyle='rgba(255,255,255,.12)';c.strokeRect(x+1.5,y+1.5,w-3,h-3)}
-function drawHUD(c,now){
- if(!G)return;
- const us={a:S.abbr,c:S.col[0],r:G.sc.us},th={a:G.opp.a,c:G.opp.c,r:G.sc.them},aw=G.home?th:us,hm=G.home?us:th;
+/* ---- Rapsodo: velo, spin, spin efficiency, IVB, HB, tilt, release and extension for every pitch, worked out from the pitch's own flight ---- */
+const RSPIN={FB:[2250,92,98],SI:[2150,88,95],CT:[2350,45,62],SL:[2450,25,45],CB:[2550,74,90],CH:[1750,85,95],SP:[1450,65,80]};
+function rapsodo(pt,p){if(!pt||!pt.T)return null;const k=pt.k,sd=((p&&p.id)||7)*131+(k.charCodeAt(0)*7+k.charCodeAt(1)),hs=n=>{const x=Math.sin(sd*9.13+n*77.7)*43758.5453;return x-Math.floor(x)};
+ const b=RSPIN[k]||RSPIN.FB,q=((p&&p.stf)||55)-55,lf=pt.lh?-1:1,T=pt.T,ivb=.5*(pt.az+32.2)*T*T*12,arm=-.5*pt.ax*T*T*12*lf;
+ const spin=Math.round(b[0]*(.93+hs(1)*.14)+q*6+(R()-.5)*70),eff=Math.round(b[1]+hs(2)*(b[2]-b[1])+(R()-.5)*3),
+  ang=Math.atan2(arm,ivb)*180/Math.PI,hrs=((12+(pt.lh?-ang:ang)/30)%12+12)%12,h0=Math.floor(hrs)||12,mm=Math.round((hrs-Math.floor(hrs))*4)*15;
+ const tilt=mm===60?`${h0%12+1}:00`:`${h0}:${String(mm).padStart(2,'0')}`;
+ return{k,velo:(pt.mph+(hs(3)*.9-.3)).toFixed(1),spin,eff:clamp(eff,10,99),ivb:ivb.toFixed(1),hb:Math.abs(arm).toFixed(1),side:arm>=0?'arm':'glove',tilt,hh:h0%12,mm:mm%60,rh:Math.abs(pt.rz||6).toFixed(1),ext:(5.7+hs(4)*1+(p&&p.slot==='otp'?.2:0)).toFixed(1),at:performance.now()}}
+function rapCard(c,r,x0=5,y0=30){if(!r)return;const w=118,h=92;panel(c,x0,y0,w,h);c.fillStyle='rgba(12,13,20,.7)';c.fillRect(x0+2,y0+2,w-4,h-4);
+ txt(c,'RAPSODO',x0+6,y0+11,'#ffd23f','left',5,null);txt(c,(TYP[r.k]||TYP.FB).n,x0+w-6,y0+11,'#fff','right',4,null);
+ txt(c,r.velo,x0+6,y0+30,'#fff','left',13,null);txt(c,'MPH',x0+62,y0+30,'#9aa0b4','left',5,null);
+ const cx=x0+w-17,cy=y0+28,rr=9;c.strokeStyle='#f4f4f4';c.lineWidth=1;c.beginPath();c.arc(cx,cy,rr,0,7);c.stroke();
+ const a=((r.hh+r.mm/60)/12)*Math.PI*2;c.strokeStyle='#ffd23f';c.lineWidth=2;c.beginPath();c.moveTo(cx,cy);c.lineTo(cx+Math.sin(a)*(rr-2),cy-Math.cos(a)*(rr-2));c.stroke();px(c,cx-1,cy-1,2,2,'#ffd23f');
+ txt(c,r.tilt,cx,y0+46,'#ffd23f','center',4,null);
+ [['SPIN',`${r.spin.toLocaleString()} rpm`],['SPIN EFF',`${r.eff}%`],['IVB',`${r.ivb}"`],['HB',`${r.hb}" ${r.side}`]].forEach(([k,v],i)=>{const y=y0+52+i*10;txt(c,k,x0+6,y,'#9aa0b4','left',4,null);txt(c,v,x0+52,y,'#fff','left',5,null)})}
+// the score bug, shared by the hitting/pitching view and the fielding view
+function drawBug(c){const us={a:S.abbr,c:S.col[0],r:G.sc.us},th={a:G.opp.a,c:G.opp.c,r:G.sc.them},aw=G.home?th:us,hm=G.home?us:th;
  const x=W-178,y=5;panel(c,x,y,173,32);
  [[aw,0],[hm,1]].forEach(([t,i])=>{const yy=y+5+i*13;px(c,x+5,yy,8,8,'#000');px(c,x+6,yy+1,6,6,t.c);txt(c,t.a,x+17,yy+8,'#fff','left',7,null);txt(c,String(t.r),x+82,yy+8,'#ffd23f','right',7,null)});
  px(c,x+88,y+4,1,24,'rgba(255,255,255,.2)');
  txt(c,(G.top?'TOP ':'BOT ')+G.inning,x+94,y+13,'#fff','left',6,null);txt(c,`${G.b}-${G.s}  ${Math.min(G.outs,2)} OUT`,x+94,y+26,'#fff','left',6,null);
- const dx=x+160,dy=y+19,bs=[[dx+6,dy],[dx,dy-6],[dx-6,dy]];bs.forEach((b,i)=>{c.fillStyle=G.bases[i]?'#ffd23f':'#4a4a5a';c.beginPath();c.moveTo(b[0],b[1]-3.5);c.lineTo(b[0]+3.5,b[1]);c.lineTo(b[0],b[1]+3.5);c.lineTo(b[0]-3.5,b[1]);c.closePath();c.fill()});
+ const dx=x+160,dy=y+19,bs=[[dx+6,dy],[dx,dy-6],[dx-6,dy]];bs.forEach((b,i)=>{c.fillStyle=G.bases[i]?'#ffd23f':'#4a4a5a';c.beginPath();c.moveTo(b[0],b[1]-3.5);c.lineTo(b[0]+3.5,b[1]);c.lineTo(b[0],b[1]+3.5);c.lineTo(b[0]-3.5,b[1]);c.closePath();c.fill()})}
+function drawHUD(c,now){
+ if(!G)return;
+ drawBug(c);
  const field=G.camMode==='field';
  if(!field&&G.live&&G.bat){const b=G.bat,us_=battingUs();panel(c,6,H-26,190,20);
   const g=us_?(G.gs[b.id]||{h:0,ab:0}):null,avg=us_&&b.st&&b.st.ab?(b.st.h/b.st.ab).toFixed(3).replace(/^0/,''):'';
@@ -2374,6 +2391,7 @@ function drawHUD(c,now){
   else txt(c,G.call.t,CX,96,G.call.c||'#ffd23f','center',12)}
  if(!field&&G.sw&&G.sw.scr&&battingUs()&&now-G.sw.at<650){const q=G.sw.scr,rr=G.sw.ring,a=1-(now-G.sw.at)/650;c.globalAlpha=a;c.strokeStyle='#1c1016';c.lineWidth=4;c.beginPath();c.ellipse(q.x,q.y,rr.rx*q.ppf,rr.rz*q.ppf,0,0,7);c.stroke();c.strokeStyle='#9fd6ff';c.lineWidth=2;c.beginPath();c.ellipse(q.x,q.y,rr.rx*q.ppf,rr.rz*q.ppf,0,0,7);c.stroke();c.globalAlpha=1}
  if(!field&&G.sw&&battingUs()&&now-G.sw.at<4000&&!(G.rel>G.sw.at+50))swingCard(c,G.sw);
+ if(!field&&G.rap&&G.rel&&!['aim','power','acc','windup'].includes(G.mode))rapCard(c,G.rap);
  if(field){const P=G.play||G.lastPlay;if(P&&P.bb)bbStrip(c,P)}
  if(['aim','power','acc'].includes(G.mode))drawArc(c,now);
  if(G.mode==='pick'&&G.play)drawPad(c,now);
@@ -2413,11 +2431,11 @@ function loop(){
  // batter-by-batter sim: at the start of each plate appearance, sim it after a short beat
  if(G.autoSim&&GPZ==null&&(G.mode==='aim'||(G.mode==='windup'&&G.b+G.s===0))){if(!G.autoAt)G.autoAt=now+650;else if(now>=G.autoAt){G.autoAt=0;simAB()}}else G.autoAt=0;
  if(G.mode==='windup'&&(now-G.t0)/1000>=G.wind){
-  G.mode='pitch';G.rel=now;
+  G.mode='pitch';G.rel=now;try{G.rap=rapsodo(G.pt,battingUs()?G.oppP:G.pit)}catch(e){G.rap=null}
   if(G.stealPress){const f=canStealFrom(),j=(now-G.stealPress)/1000;if(f){if(j>1.15&&R()<.45){pickoff(f);raf=requestAnimationFrame(loop);return}G.steal={from:f,bonus:j<=.75?.12:.03}}}
   hud();
  }
- if(G.mode==='windup2'&&now-G.t0>=430){G.mode='pitch';G.rel=now;hud()}
+ if(G.mode==='windup2'&&now-G.t0>=430){G.mode='pitch';G.rel=now;try{G.rap=rapsodo(G.pt,battingUs()?G.oppP:G.pit)}catch(e){G.rap=null}hud()}
  if(G.mode==='power'&&now-G.pw0>FILL_MS+60){G.downAt=null;tapPower()}
  if(G.mode==='acc'&&G.pos+(now-G.acc0)/1000*NEEDLE>1.03)tapAcc();
  if(G.mode==='pitch'&&!G.contact){
@@ -3202,12 +3220,17 @@ function prDraw(){const c=pcx,P=PR;if(!P)return;const b=P.ball,me=P.F[P.me];
  // throw meter: fills while you hold a base; let go in the green
  if(P.hold){const x=W/2-60,y=H-34;panel(c,x-6,y-14,132,30);txt(c,`TO ${P.hold.base==='H'?'HOME':P.hold.base}`,x,y-3,'#c9c9d6','left',5,null);
   const g0=P.hold.g0,gw=P.hold.gw,g1=g0+gw;txt(c,`${Math.round(P.hold.d)} FT`,x+120,y-3,P.hold.d>150?'#ffd23f':'#c9c9d6','right',5,null);px(c,x,y,120,7,'#262b48');px(c,x+120*g0/1.3,y,120*gw/1.3,7,'#3fc46b');px(c,x+120*g1/1.3,y,120-120*g1/1.3,7,'#e0314d');px(c,x+120*P.hold.p/1.3-1,y-3,2,13,'#fff')}
+ // in a real game: the same score bug, Rapsodo card and exit velo strip as the hitting view
+ const GM=!!(P.game&&G&&G.sc),my=GM?42:4;
+ if(GM){ROT=0;drawBug(c);if(P.rap&&(!P.pre||P.pre.t>P.pre.rel))rapCard(c,P.rap);
+  if(!P.pre&&P.bb){const x0=158,y0=6,w=140,h=28;panel(c,x0,y0,w,h);c.fillStyle='rgba(12,13,20,.7)';c.fillRect(x0+2,y0+2,w-4,h-4);
+   [['EXIT VELO',P.bb.ev.toFixed(1)],['LA',`${P.bb.la}°`],['DIST',`${P.bb.d} FT`]].forEach(([k,v],i)=>{const cx=x0+22+i*48;txt(c,k,cx,y0+11,'#9aa0b4','center',4,null);txt(c,v,cx,y0+23,i?'#fff':'#ffd23f','center',6,null)})}}
  // top line: what happened
- panel(c,W/2-110,4,220,30);txt(c,P.pre?'READY':P.msg||(P.phase==='live'?`${P.ev} MPH ${P.type==='relay'?'· IN THE GAP':P.dp?'· RUNNER ON 1ST':''}`:''),W/2,17,P.msg.startsWith('OUT')||P.msg.includes('FIELD')||P.msg.includes('STOP')?'#4be08b':P.msg?'#ffd23f':'#fff','center',6,null);
- txt(c,P.sub||(P.pre?'Here\'s the pitch':P.phase==='live'?(P.type==='relay'?'Go out for the cut':'Get in front of it'):''),W/2,28,'#c9c9d6','center',4,null);
-if(P.assist>.05&&P.phase==='live')txt(c,'ASSIST',W/2,44,'#9fd6ff','center',4,null);
+ panel(c,W/2-110,my,220,30);txt(c,P.pre?'READY':P.msg||(P.phase==='live'?`${P.ev} MPH ${P.type==='relay'?'· IN THE GAP':P.dp?'· RUNNER ON 1ST':''}`:''),W/2,my+13,P.msg.startsWith('OUT')||P.msg.includes('FIELD')||P.msg.includes('STOP')?'#4be08b':P.msg?'#ffd23f':'#fff','center',6,null);
+ txt(c,P.sub||(P.pre?'Here\'s the pitch':P.phase==='live'?(P.type==='relay'?'Go out for the cut':'Get in front of it'):''),W/2,my+24,'#c9c9d6','center',4,null);
+if(P.assist>.05&&P.phase==='live')txt(c,'ASSIST',W/2,my+40,'#9fd6ff','center',4,null);
  ROT=0;
- txt(c,`${P.outs} OUTS · ${P.reps} BALLS`,W-6,12,'#c9c9d6','right',4,null);if(P.lastThrow&&P.phase!=='live')txt(c,P.lastThrow,W-6,22,'#9fd6ff','right',4,null)}
+ if(!GM){txt(c,`${P.outs} OUTS · ${P.reps} BALLS`,W-6,12,'#c9c9d6','right',4,null);if(P.lastThrow&&P.phase!=='live')txt(c,P.lastThrow,W-6,22,'#9fd6ff','right',4,null)}else if(P.lastThrow&&P.phase!=='live')txt(c,P.lastThrow,W/2,my+40,'#9fd6ff','center',4,null)}
 /* ---- the same fielding, live in a Player Mode game: the ball hit to your position, the real runners, the real park ---- */
 function prGame(o){const F={};for(const k of POSK)F[k]={x:POS[k][0],y:POS[k][1],vx:0,vy:0,dive:0,act:'ready'};
  PR={reps:0,outs:0};Object.assign(PR,{me:o.me,game:o,queued:null,relAt:null,lastThrow:'',repOuts:0,through:false,t:0,F,phase:'live',msg:'',sub:'',hold:null,thr:null,held:null,tHeld:0,marks:[],type:'grounder',cut:null,bvIn:true,fly:false,caught:false,err:false,hitEv:null,landT:null,cam:{x:POS[o.me][0],y:POS[o.me][1]-40}});
@@ -3225,6 +3248,9 @@ function prGame(o){const F={};for(const k of POSK)F[k]={x:POS[k][0],y:POS[k][1],
  const f1=!!bs[0],f2=f1&&!!bs[1],f3=f2&&!!bs[2];
  [[bs[0],1,f1],[bs[1],2,f2],[bs[2],3,f3]].forEach(([p,b0,fc])=>{if(!p)return;const go=IF?fc:!P.fly||o.ev!=='FO';const r={from:b0,to:go?b0+1:b0,prog:0,spd:spd(p),t0:.1,p,stay:!go,done:!go,safe:!go};run.push(r);if(go&&IF)force[BN[b0+1]]=1});
  P.run=run;P.force=force;P.dp=f1&&o.outs<2;
+ try{const pit=G&&G.pit,A=arsOf(pit),a=pick(A),pt=phys({k:a.k,mph:a.v||88,slot:pit&&pit.slot,lh:pit&&pit.th==='L',mv:.85+(a.q||55)/330,vk:1,tx:(R()-.5)*1.2,tz:2.5+(R()-.5)*1.2});P.rap=rapsodo(pt,pit)}catch(e){P.rap=null}
+ {const b=P.ball,hv=Math.hypot(b.vx,b.vy);let la,d;if(P.fly){la=Math.round(Math.atan2(b.vz,hv)*180/Math.PI*.9);const g=32.2,t=(b.vz+Math.sqrt(b.vz*b.vz+2*g*b.z))/g;d=Math.round(Math.hypot(b.x+b.vx*t,b.y+b.vy*t))}else{la=rint(-14,7);const t=(b.vz+Math.sqrt(b.vz*b.vz+2*32.2*b.z))/32.2;d=Math.round(hv*t)+rint(2,6)}
+  P.bb={ev:P.ev+R(),la,d}}
  prPre();show('#prac');for(const id of['#pExit','#pDiff','#pPark','#pNext'])$(id).hidden=true;$('#pNext').textContent='CONTINUE';
  try{if(S&&S.diff&&PRA[S.diff])prDiff=S.diff}catch(e){}
  if(!prRaf)prRaf=requestAnimationFrame(prLoop)}

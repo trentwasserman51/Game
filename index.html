@@ -612,7 +612,7 @@ function simPA(b,pr,dr){
  const diff=(b.con*.6+b.pow*.4)-pr;
  const pBB=clamp(.085-diff*.0005,.04,.13),pK=clamp(.2-diff*.003,.08,.33),pH=clamp(.235+diff*.0035-(dr-55)*.001,.13,.38);
  let r=R();if(r<pBB)return'BB';r-=pBB;if(r<pK)return'K';r-=pK;
- if(r<pH){const x=R(),hr=clamp(.05+(b.pow-50)*.004,.01,.25),t3=clamp(.015+(b.spd-50)*.001,.005,.05);return x<hr?'HR':x<hr+t3?'3B':x<hr+t3+.2?'2B':'1B'}
+ if(r<pH){const x=R(),hr=clamp(.068+(b.pow-50)*.0045,.015,.28),t3=clamp(.015+(b.spd-50)*.001,.005,.05);return x<hr?'HR':x<hr+t3?'3B':x<hr+t3+.2?'2B':'1B'}
  return R()<.5?'GO':'FO';
 }
 function advance(ev,bases,bat,outs,run){
@@ -667,7 +667,7 @@ function swingEval(T,b,pt,d,mor=60,cg=1){
 }
 function evFromQ(q,b,def,T=tune()){
  const sc=q*100*(.72+b.pow/220)*T.power+rint(-T.spread,T.spread)-(def-55)*.25;let ev;
- if(sc>=T.hrT+2-((G&&G.park&&G.park.fld&&G.park.fld.hrAdj)||0))ev='HR';else if(sc>=T.xbT)ev=(b.spd>=60&&R()<.3)?'3B':'2B';else if(sc>=T.hitT)ev=R()<T.hitP?'1B':(R()<.5?'GO':'FO');
+ if(sc>=T.hrT-.5-((G&&G.park&&G.park.fld&&G.park.fld.hrAdj)||0))ev='HR';else if(sc>=T.xbT)ev=(b.spd>=60&&R()<.3)?'3B':'2B';else if(sc>=T.hitT)ev=R()<T.hitP?'1B':(R()<.5?'GO':'FO');
  else{ev=(sc<45||R()<.5)?'GO':'FO';if(R()<T.bloop)ev='1B';else if(ev==='GO'&&R()<(b.spd-55)/150)ev='1B'}
  return ev;
 }
@@ -2185,27 +2185,124 @@ function drawBatterHi(c,K,X,Y,sc,o){
  c.drawImage(BCache.cv,Math.round(X-BCache.ox),Math.round(Y-BCache.oy))}
 
 /* ---- BATTING CAGE: netted tunnel, turf, L-screen, a TrackMan screen ---- */
-function drawCage(c){const X=7.5,Z=11,Y0=-6,Y1=66;
- c.fillStyle='#0c0f15';c.fillRect(0,0,W,H);
- wpoly(c,[[-X,Y0,Z],[X,Y0,Z],[X,Y1,Z],[-X,Y1,Z]],'#171c26');
- wpoly(c,[[-X,Y0,0],[-X,Y1,0],[-X,Y1,Z],[-X,Y0,Z]],'#131821');wpoly(c,[[X,Y0,0],[X,Y1,0],[X,Y1,Z],[X,Y0,Z]],'#131821');
- wpoly(c,[[-X,Y1,0],[X,Y1,0],[X,Y1,Z],[-X,Y1,Z]],'#1b212c');
- wpoly(c,[[-X,Y0,0],[X,Y0,0],[X,Y1,0],[-X,Y1,0]],'#2d7a39');
- for(let y=-4;y<Y1;y+=8)wpoly(c,[[-X,y,0],[X,y,0],[X,y+4,0],[-X,y+4,0]],'#297134');
- // worn dirt where the hitter stands and in front of the L-screen
- wpoly(c,[[-5.6,-3.2,0],[5.6,-3.2,0],[5.6,3.2,0],[-5.6,3.2,0]],'#8a6a45');wpoly(c,[[-3,52,0],[3,52,0],[3,62,0],[-3,62,0]],'#2a6b33');
- const nc='rgba(190,205,225,.17)';
+function cageTier(){if(window.__cageT!=null)return window.__cageT;if(LGK==='hs')return 0;if(LGK==='juco')return 1;const pr=prestigeOf(S.me);return pr<.5?2:3}
+function drawCage(c){const T=cageTier(),X=7.5,Z=11,Y0=-6,Y1=66,col=(S&&S.col&&S.col[0])||'#8a1c2b',col2=(S&&S.col&&S.col[1])||'#ffffff',nm=(()=>{try{return team(S.me).n.toUpperCase()}catch(e){return'HOME'}})();
+ const Q=(x0,x1,y,z0,z1,cl)=>wpoly(c,[[x0,y,z0],[x1,y,z0],[x1,y,z1],[x0,y,z1]],cl),G=(x0,x1,y0,y1,cl,z=0)=>wpoly(c,[[x0,y0,z],[x1,y0,z],[x1,y1,z],[x0,y1,z]],cl);
+ const hz=Math.round(cam.H0-Math.tan(cam.p)*cam.F),sky=(a,b)=>{const g=c.createLinearGradient(0,0,0,hz);g.addColorStop(0,a);g.addColorStop(1,b);c.fillStyle=g;c.fillRect(0,0,W,hz+1)};
+ const wtxt=(t,x,y,z,k,cl)=>{const q=proj(x,y,z);if(q){const sz=Math.max(4,Math.min(16,Math.round(q[2]*k)));txt(c,t,q[0],q[1],cl,'center',sz,null)}};
+ const tree=(x,y,h)=>{const b=proj(x,y,0),t=proj(x,y,h);if(!b||!t)return;const r=Math.max(2,(b[1]-t[1])*.45);c.fillStyle='#5a3d22';c.fillRect(b[0]-1,t[1]+r,2,b[1]-t[1]-r);c.fillStyle='#2f6b31';c.beginPath();c.arc(t[0],t[1]+r*.6,r,0,7);c.fill();c.fillStyle='#3d8040';c.beginPath();c.arc(t[0]-r*.3,t[1]+r*.3,r*.6,0,7);c.fill()};
+ const pole=(x,y,h,lit)=>{wline(c,[x,y,0],[x,y,h],'#8b9099',1.5);const q=lit!=null&&lit!==0?proj(x,y,h):null;if(q){const w=Math.max(3,q[2]*3);c.fillStyle='#4a4f58';c.fillRect(q[0]-w/2,q[1]-w*.6,w,w*.6);if(lit){c.fillStyle='#fffbe0';c.fillRect(q[0]-w/2+1,q[1]-w*.5,w-2,w*.3)}}};
+ const bleach=(x0,x1,y,rows,cl)=>{for(let r=0;r<rows;r++){Q(x0,x1,y+r*2.5,r*1.6,r*1.6+1.6,r%2?cl:'#b9bec6')}};
+ const field=(cx,cy,sc)=>{G(cx-140*sc,cx+140*sc,cy-20*sc,cy+260*sc,'#3f9a3a');wpoly(c,[[cx,cy,0],[cx+64*sc,cy+64*sc,0],[cx,cy+128*sc,0],[cx-64*sc,cy+64*sc,0]].map(p=>[p[0],p[1],.02]),'#b07a4a');wpoly(c,[[cx,cy+18*sc,0],[cx+46*sc,cy+64*sc,0],[cx,cy+110*sc,0],[cx-46*sc,cy+64*sc,0]].map(p=>[p[0],p[1],.03]),'#46a540')};
+ const FAC=window.__cageF!=null?!!window.__cageF:true;
+ if(FAC){drawFacility(c,T,{Q,G,wtxt,col,col2,nm,X,Z,Y0,Y1});}else if(false){
+  // BIG SCHOOL: indoor hitting facility. Padded walls in school colors, trusses, banks of lights, a glass wall at the end looking out on the stadium
+  c.fillStyle='#1b1f27';c.fillRect(0,0,W,H);
+  const WX=26,WZ=26,YE=96;
+  // view out the glass: night stadium with lights
+  Q(-WX,WX,YE+.5,0,WZ,'#0e1a33');{const g=c.createLinearGradient(0,0,0,hz);}
+  bleach(-40,40,160,8,col);pole(-34,170,34,1);pole(34,170,34,1);Q(-12,12,175,16,28,'#101317');wtxt(nm,0,175,23,.55,col2);
+  G(-WX,WX,YE,YE+60,'#2f8a3c');
+  // glass mullions + reflection
+  for(let x=-WX;x<=WX;x+=6.5)wline(c,[x,YE,0],[x,YE,WZ],'#5c6470',2);wline(c,[-WX,YE,9],[WX,YE,9],'#5c6470',2);
+  c.fillStyle='rgba(180,210,255,.07)';{const a=proj(-WX,YE,WZ),b=proj(WX,YE,0);if(a&&b)c.fillRect(a[0],a[1],b[0]-a[0],b[1]-a[1])}
+  // side walls: padding in school color low, block wall above, a big wordmark
+  for(const sx of[-1,1]){wpoly(c,[[sx*WX,-6,0],[sx*WX,YE,0],[sx*WX,YE,6],[sx*WX,-6,6]],col);wpoly(c,[[sx*WX,-6,6],[sx*WX,YE,6],[sx*WX,YE,WZ],[sx*WX,-6,WZ]],'#3a404b');
+   for(let y=0;y<YE;y+=8)wline(c,[sx*WX,y,0],[sx*WX,y,6],'rgba(0,0,0,.25)')}
+  wpoly(c,[[-WX,-6,WZ],[WX,-6,WZ],[WX,YE,WZ],[-WX,YE,WZ]],'#262b34');
+  for(let y=4;y<YE;y+=12){wline(c,[-WX,y,WZ-.1],[WX,y,WZ-.1],'#4b525e',2);for(const x of[-14,0,14]){const q=proj(x,y,WZ-1.5);if(q){const w=Math.max(3,q[2]*2.2);c.fillStyle='#fffbe8';c.fillRect(q[0]-w,q[1]-w*.25,w*2,w*.5)}}}
+  // turf everywhere, with neighboring tunnels
+  G(-WX,WX,-6,YE,'#2c7a39');for(let y=-6;y<YE;y+=10)G(-WX,WX,y,y+5,'#2a7336',.01);
+  for(const ox of[-15,15]){for(let y=Y0;y<=Y1;y+=4)wline(c,[ox-X,y,Z],[ox+X,y,Z],'rgba(200,205,215,.12)');wline(c,[ox+(ox<0?-X:X),Y0,Z],[ox+(ox<0?-X:X),Y1,Z],'rgba(200,205,215,.25)');}
+  wtxt(nm,-WX+.1,48,14,.9,col2);wtxt(nm,WX-.1,48,14,.9,col2);
+ }else{
+  // OUTDOOR cages: sky and the outside world, seen through the netting
+  if(T===0)sky('#7fc1ef','#cfe9f8');else if(T===1)sky('#3d4f86','#f0a36a');else sky('#6cb6ea','#d5ecf9');
+  c.fillStyle=T===1?'#2d5a2e':'#4a8f3f';c.fillRect(0,hz,W,H-hz);
+  if(T===0){// high school: the cage sits behind the dugout; the varsity field, a brick school and trees out past the end
+   for(let x=-200;x<=200;x+=22)tree(x+((x*7)%9),360,26+((x*13)%10));
+   Q(-160,-60,250,0,34,'#9b4a35');for(let x=-155;x<-62;x+=9)Q(x,x+5,249.5,14,22,'#cfe3f2');Q(-160,-60,249.5,32,34,'#6e3426');
+   field(55,120,.85);Q(-10,150,330,0,8,'#245c2c');Q(-10,150,329.8,7.6,8.2,'#ffd23f');
+   Q(95,135,320,10,24,'#161a20');wtxt(nm.slice(0,12),115,319,20,.45,'#ffd23f');wline(c,[100,321,0],[100,321,10],'#666',2);wline(c,[130,321,0],[130,321,10],'#666',2);
+   bleach(12,40,108,4,'#9aa1ab');
+   // chain link along the cage and its poles
+   for(let y=Y0;y<=Y1+.1;y+=11){pole(-X,y,Z+.5,0);pole(X,y,Z+.5,0)}}
+  else if(T===1){// junior college: dusk, light towers on, the field behind a windscreen, aluminum stands
+   for(let x=-220;x<=220;x+=26)tree(x,380,30);
+   field(-40,110,1);Q(-160,100,340,0,9,'#1e4f2a');Q(-160,100,339.8,8.6,9.2,'#ffd23f');
+   bleach(30,70,96,6,'#a0a7b0');pole(-120,200,60,1);pole(60,230,60,1);pole(140,170,60,1);
+   Q(-30,10,330,12,26,'#111');wtxt(nm.split(' ')[0].slice(0,10),-10,329,21,.45,'#ff8a3d');
+   for(let y=Y0;y<=Y1+.1;y+=11){pole(-X,y,Z+.5,0);pole(X,y,Z+.5,0)}}
+  else if(T===3){// big school: cage tucked under the stadium: two decks, huge video board, light towers
+   bleach(-110,110,170,9,col);bleach(-110,110,195,7,'#8d939c');Q(-110,110,192,14,22,'#2a2e36');Q(-110,110,191.8,18,19.5,col);
+   pole(-120,200,78,1);pole(120,200,78,1);pole(-60,215,80,1);pole(60,215,80,1);
+   Q(-34,34,240,34,66,'#0d1015');Q(-32,32,239.8,36,64,'#121d2e');wtxt(nm.slice(0,14),0,239,56,.5,col2);wtxt('HOME OF THE '+(S&&S.abbr||''),0,239,46,.32,'#9fd6ff');
+   G(-220,220,80,170,'#3f9a3a');for(let y=Y0;y<=Y1+.1;y+=11){pole(-X,y,Z+.5,0);pole(X,y,Z+.5,0)}}
+  else{// small D1: cage built along the stadium: grandstand and video board beyond, team-color windscreens
+   for(let x=-240;x<=240;x+=24)tree(x,420,34);
+   bleach(-70,70,150,10,col);Q(-70,70,149.8,0,2,'#1d2128');pole(-80,170,58,1);pole(80,170,58,1);
+   Q(-24,24,200,30,52,'#101317');Q(-22,22,199.8,32,50,'#16202e');wtxt(nm.slice(0,14),0,199,44,.45,col2);wtxt('HOME OF THE '+(S&&S.abbr||''),0,199,37,.3,'#9fd6ff');
+   G(-200,200,80,150,'#3f9a3a');
+   for(let y=Y0;y<=Y1+.1;y+=11){pole(-X,y,Z+.5,0);pole(X,y,Z+.5,0)}}
+ }
+ // the tunnel itself
+ const fl=T===0&&!FAC?'#4f8a3a':'#2d7a39';G(-X,X,Y0,Y1,fl);if(T>0||FAC)for(let y=-4;y<Y1;y+=8)G(-X,X,y,y+4,'#297134',.01);
+ if(T===0&&!FAC){G(-1.8,1.8,8,62,'#36743a',.01)}
+ G(-5.6,5.6,-3.2,3.2,T===0&&!FAC?'#a0764a':'#8a6a45',.02);G(-3,3,52,62,T===0&&!FAC?'#a0764a':'#2a6b33',.02);
+ // windscreen panels low on the sides (not on the HS chain-link cage)
+ if(!FAC&&T>=1){const ws=T>=2?col:'#1f4d2c';for(const sx of[-1,1])wpoly(c,[[sx*X,Y0,0],[sx*X,Y1,0],[sx*X,Y1,T===2?4:3],[sx*X,Y0,T===2?4:3]],ws);if(T===2){wtxt(nm.slice(0,14),-X+.05,46,2.2,.45,col2);wtxt(nm.slice(0,14),X-.05,46,2.2,.45,col2)}}
+ if(FAC){for(const sx of[-1,1])wpoly(c,[[sx*X,Y0,0],[sx*X,Y1,0],[sx*X,Y1,1.2],[sx*X,Y0,1.2]],'#20242c')}
+ // netting: see-through
+ const nc=FAC?'rgba(210,215,225,.2)':T===0?'rgba(70,75,80,.35)':'rgba(40,45,50,.32)';
  for(let y=Y0;y<=Y1;y+=3){wline(c,[-X,y,0],[-X,y,Z],nc);wline(c,[X,y,0],[X,y,Z],nc);wline(c,[-X,y,Z],[X,y,Z],nc)}
  for(let z=0;z<=Z;z+=1.5){wline(c,[-X,Y0,z],[-X,Y1,z],nc);wline(c,[X,Y0,z],[X,Y1,z],nc);wline(c,[-X,Y1,z],[X,Y1,z],nc)}
  for(let x=-X;x<=X;x+=1.5){wline(c,[x,Y1,0],[x,Y1,Z],nc);wline(c,[x,Y0,Z],[x,Y1,Z],nc)}
- wline(c,[-X,Y0,Z],[-X,Y1,Z],'rgba(220,225,235,.35)',1.5);wline(c,[X,Y0,Z],[X,Y1,Z],'rgba(220,225,235,.35)',1.5);
- for(let y=6;y<Y1;y+=15){wpoly(c,[[-.5,y,Z-.05],[.5,y,Z-.05],[.5,y+5,Z-.05],[-.5,y+5,Z-.05]],'#f3f0dc')}
- // a soft glow under each light
- c.fillStyle='rgba(255,250,220,.04)';for(let y=8;y<Y1;y+=15){const q=proj(0,y+2.5,0);if(q){c.beginPath();c.ellipse(q[0],q[1],q[2]*4,q[2]*1,0,0,7);c.fill()}}
- // home plate
- wpoly(c,[[-.71,.71,0],[.71,.71,0],[.71,0,0],[0,-.71,0],[-.71,0,0]],'#f2f2f2');
- // pitching rubber mat
+ const fr=FAC?'rgba(230,232,240,.5)':'#7d838c';wline(c,[-X,Y0,Z],[-X,Y1,Z],fr,1.5);wline(c,[X,Y0,Z],[X,Y1,Z],fr,1.5);wline(c,[-X,Y1,Z],[X,Y1,Z],fr,1.5);
+ // home plate + rubber mat
+ wpoly(c,[[-.71,.71,.03],[.71,.71,.03],[.71,0,.03],[0,-.71,.03],[-.71,0,.03]],'#f2f2f2');
  wpoly(c,[[-1,59.8,.05],[1,59.8,.05],[1,60.5,.05],[-1,60.5,.05]],'#e8e8e8')}
+// INDOOR FACILITY version of the cage, by level
+function drawFacility(c,T,o){const{Q,G,wtxt,col,col2,nm}=o,WX=T===0?34:T===1?22:T===2?24:28,WZ=T===0?28:T===1?18:T===2?22:28,YE=T===0?88:T===1?80:T===2?84:96;
+ c.fillStyle='#14171d';c.fillRect(0,0,W,H);
+ const wall=(sx,cl)=>wpoly(c,[[sx*WX,-6,0],[sx*WX,YE,0],[sx*WX,YE,WZ],[sx*WX,-6,WZ]],cl),side=(sx,z0,z1,cl,y0=-6,y1=YE)=>wpoly(c,[[sx*WX,y0,z0],[sx*WX,y1,z0],[sx*WX,y1,z1],[sx*WX,y0,z1]],cl);
+ const lamp=(x,y,z,k=2.2,cl='#fffbe8')=>{const q=proj(x,y,z);if(q){const w=Math.max(3,q[2]*k);c.fillStyle=cl;c.fillRect(q[0]-w,q[1]-w*.25,w*2,w*.5)}};
+ if(T===0){// HIGH SCHOOL: the gym. Hardwood, a turf roll-out, folded bleachers, a hoop cranked up, banners
+  Q(-WX,WX,YE,0,WZ,'#c9c2b0');for(let z=2;z<WZ;z+=2)wline(c,[-WX,YE-.05,z],[WX,YE-.05,z],'rgba(0,0,0,.08)');Q(-WX,WX,YE-.1,6,8,col);
+  for(const sx of[-1,1]){wall(sx,'#cfc8b6');side(sx,6,8,col);for(let y=0;y<YE;y+=3)wline(c,[sx*WX,y,0],[sx*WX,y,WZ],'rgba(0,0,0,.05)')}
+  wpoly(c,[[-WX,-6,WZ],[WX,-6,WZ],[WX,YE,WZ],[-WX,YE,WZ]],'#3d3f45');for(let y=6;y<YE;y+=14){wline(c,[-WX,y,WZ-.2],[WX,y,WZ-.2],'#5b5e66',2);for(const x of[-18,0,18])lamp(x,y,WZ-2,1.6,'#fff7d8')}
+  G(-WX,WX,-6,YE,'#c99a5e');for(let x=-WX;x<WX;x+=2.5)wline(c,[x,-6,.01],[x,YE,.01],'rgba(120,80,40,.25)');wline(c,[-WX,46,.02],[WX,46,.02],'#f2f2f2',2);
+  {const q=proj(0,46,.02);if(q){c.strokeStyle='#f2f2f2';c.lineWidth=1.5;c.beginPath();c.ellipse(q[0],q[1],q[2]*6,q[2]*1.2,0,0,7);c.stroke()}}
+  // folded bleachers
+  for(const sx of[-1,1])for(let k=0;k<5;k++)side(sx,k*1.6,k*1.6+1.5,k%2?'#8a6a45':'#a07e58',6,60);
+  // hoop cranked up at the end wall
+  Q(-3,3,YE-.5,17,21,'#f4f4f4');Q(-1,1,YE-.6,17.5,18.8,'rgba(0,0,0,0)');wline(c,[-1,YE-.6,17.5],[1,YE-.6,17.5],'#e05a2a',2);
+  wtxt(nm.slice(0,16),0,YE-.2,12,.55,col);wtxt('STATE SECTIONAL CHAMPIONS',0,YE-.2,9.5,.25,'#333');
+  Q(-WX+3,-WX+11,YE-.3,14,21,col);wtxt(String((S&&S.lg&&S.lg.st)||'NY').slice(0,3).toUpperCase(),-WX+7,YE-.4,17,.35,col2);Q(WX-11,WX-3,YE-.3,14,21,col);wtxt('19',WX-7,YE-.4,17,.35,col2);
+  G(-8,8,-6,70,'#2d7a39',.02)}
+ else if(T===1){// JUCO: a steel pole barn. Corrugated walls, trusses, shop lights, the big door rolled up to the field
+  const sky=proj(0,YE,WZ);
+  Q(-WX,WX,YE,0,WZ,'#7b828c');
+  // open door: daylight and the field outside
+  const dx=10,dz=14;Q(-dx,dx,YE-.1,0,dz,'#9ed2f2');Q(-dx,dx,YE+.2,0,4,'#3f9a3a');wpoly(c,[[-dx,YE+.1,0],[dx,YE+.1,0],[dx,YE+60,0],[-dx,YE+60,0]],'#46a540');
+  Q(-dx,dx,YE-.15,dz-1.2,dz,'#5c626b');wline(c,[-dx,YE-.15,0],[-dx,YE-.15,dz],'#4b5058',2);wline(c,[dx,YE-.15,0],[dx,YE-.15,dz],'#4b5058',2);
+  for(let x=-WX;x<=WX;x+=1.2)if(Math.abs(x)>dx)wline(c,[x,YE-.05,0],[x,YE-.05,WZ],'rgba(0,0,0,.12)');
+  for(const sx of[-1,1]){wall(sx,'#858c96');for(let y=-6;y<YE;y+=1.4)wline(c,[sx*WX,y,0],[sx*WX,y,WZ],'rgba(0,0,0,.1)');side(sx,0,3,'#2f343c')}
+  wpoly(c,[[-WX,-6,WZ],[WX,-6,WZ],[WX,YE,WZ],[-WX,YE,WZ]],'#5d636c');
+  for(let y=0;y<YE;y+=10){wline(c,[-WX,y,WZ-.1],[0,y,WZ+3],'#3c4048',2);wline(c,[WX,y,WZ-.1],[0,y,WZ+3],'#3c4048',2);wline(c,[-WX,y,WZ-.3],[WX,y,WZ-.3],'#4a4f57',1.5);lamp(-8,y+5,WZ-2.5,1.4);lamp(8,y+5,WZ-2.5,1.4)}
+  G(-WX,WX,-6,YE,'#7d7466');G(-9,9,-6,YE,'#2d7a39',.01);
+  Q(-WX+2,-WX+16,YE-.2,9,13,col);wtxt(nm.split(' ')[0].slice(0,10),-WX+9,YE-.3,11.6,.4,col2)}
+ else{// SMALL / BIG SCHOOL: built facility. Turf wall to wall, padding in school colors, neighboring tunnels; big school adds the glass wall and stadium view
+  if(T===3){Q(-WX,WX,YE+.5,0,WZ,'#0e1a33');for(let r=0;r<8;r++)Q(-40,40,160+r*2.5,r*1.6,r*1.6+1.6,r%2?col:'#b9bec6');for(const x of[-34,34]){wline(c,[x,170,0],[x,170,34],'#8b9099',1.5);lamp(x,170,34,2.5)}Q(-12,12,175,16,28,'#101317');wtxt(nm.slice(0,14),0,175,23,.55,col2);
+   G(-WX,WX,YE,YE+60,'#2f8a3c');for(let x=-WX;x<=WX;x+=6.5)wline(c,[x,YE,0],[x,YE,WZ],'#5c6470',2);wline(c,[-WX,YE,9],[WX,YE,9],'#5c6470',2)}
+  else{Q(-WX,WX,YE,0,WZ,'#3a404b');Q(-WX,WX,YE-.05,0,7,col);wtxt(nm.slice(0,16),0,YE-.1,13,.6,col2);wtxt('BASEBALL',0,YE-.1,10.2,.32,'#d8dde6');
+   for(let x=-WX+4;x<WX-3;x+=8)Q(x,x+5,YE-.1,17,20,'#9cc7e8')}
+  for(const sx of[-1,1]){wall(sx,'#3a404b');side(sx,0,6,col);for(let y=0;y<YE;y+=8)wline(c,[sx*WX,y,0],[sx*WX,y,6],'rgba(0,0,0,.25)')}
+  wpoly(c,[[-WX,-6,WZ],[WX,-6,WZ],[WX,YE,WZ],[-WX,YE,WZ]],'#262b34');
+  for(let y=4;y<YE;y+=12){wline(c,[-WX,y,WZ-.1],[WX,y,WZ-.1],'#4b525e',2);for(const x of[-14,0,14])lamp(x,y,WZ-1.5)}
+  G(-WX,WX,-6,YE,'#2c7a39');for(let y=-6;y<YE;y+=10)G(-WX,WX,y,y+5,'#2a7336',.01);
+  for(const ox of[-15,15]){for(let y=-6;y<=66;y+=4)wline(c,[ox-7.5,y,11],[ox+7.5,y,11],'rgba(200,205,215,.12)');wline(c,[ox+(ox<0?-7.5:7.5),-6,11],[ox+(ox<0?-7.5:7.5),66,11],'rgba(200,205,215,.25)')}
+  if(T===3){// a TV and the trophy wall
+   const q=proj(-WX+.2,40,14);if(q){}}}}
 function drawLScreen(c,y=56.5){const f='#2b2f38',n='rgba(20,24,30,.6)',wp=(cc,pts,col)=>wpoly(cc,pts.map(q=>[-q[0],q[1],q[2]]),col),wl=(cc,a,b,col,w)=>wline(cc,[-a[0],a[1],a[2]],[-b[0],b[1],b[2]],col,w);
  // an L: full width down low, only the glove side up high so the throw comes over the open side
  wp(c,[[-3.2,y,0],[3.2,y,0],[3.2,y,4.2],[-3.2,y,4.2]],n);wp(c,[[-3.2,y,4.2],[-.7,y,4.2],[-.7,y,7.2],[-3.2,y,7.2]],n);
@@ -2646,8 +2743,8 @@ function pmRun(lab){const me=pmMe(),us=battingUs(),log=[];G.simAB=false;G.pmFiel
    if(ev==='GO'&&(mp==='SS'||mp==='2B')&&fk!==mp&&G.bases[0]&&G.outs<2){let fd=fk;if(Math.abs(ang)<9&&R()<.35)fd='P';const ok=mp==='SS'?['2B','1B','P'].includes(fd):['SS','3B','P'].includes(fd);
     if(ok&&R()<.7){G.bat=b;return go(lab,`${sn(b)} grounds to ${fd==='P'?'the mound':fd}. Get to the bag!`,()=>pmFieldLive(b,ev,false,null,{feed:fd}))}}
    if(IFK2.includes(mp)){const gk=pmFielder('GO',ang);
-    if(gk===mp&&ev==='GO'&&R()<.2){G.bat=b;return go(lab,`${sn(b)} lines one at you!`,()=>pmFieldLive(b,'GO',false,null,{ld:'out'}))}
-    if(gk===mp&&ev==='1B'&&R()<.35){G.bat=b;return go(lab,`${sn(b)} smokes a liner your way!`,()=>pmFieldLive(b,'1B',false,null,{ld:'hit'}))}
+    if(gk===mp&&ev==='GO'&&R()<.07){G.bat=b;return go(lab,`${sn(b)} lines one at you!`,()=>pmFieldLive(b,'GO',false,null,{ld:'out'}))}
+    if(gk===mp&&ev==='1B'&&R()<.14){G.bat=b;return go(lab,`${sn(b)} smokes a liner your way!`,()=>pmFieldLive(b,'1B',false,null,{ld:'hit'}))}
     if(ev==='FO'&&R()<.07){G.bat=b;return go(lab,`${sn(b)} pops it up! It's yours.`,()=>pmFieldLive(b,'FO',false,null,{pop:1}))}}
    if(mp!=='P'&&fk===mp){const ii=IFK2.includes(mp)&&ev==='GO'&&G.bases[2]&&G.outs<2&&R()<.6;G.bat=b;return go(lab,ii?`Infield in. ${sn(b)} hits it your way!`:`${sn(b)} hits it your way!`,()=>pmFieldLive(b,ev,igr,null,ii?{infIn:1}:null))}
    if(['2B','3B'].includes(ev)&&((S.pm.pos==='SS'&&['LF','CF'].includes(fk))||(S.pm.pos==='2B'&&fk==='RF'))&&G.outs<2&&R()<.6){G.bat=b;return go(lab,`${sn(b)} rips one into the gap! You're the cutoff.`,()=>pmFieldLive(b,ev,false,{ang,of:fk}))}}
@@ -2842,7 +2939,7 @@ function pmFieldPrac(){if(pmPracDone('f'))return;const me=pmMe(),pos=S.pm.pos,is
  const tier=LGK==='hs'?0:LGK==='juco'?1:(()=>{const pr=prestigeOf(S.me);return pr<.33?1:pr<.62?2:3})();
  const next=()=>{if(n>=8){(S.pm.prac=S.pm.prac||{}).f=pmWeekKey();pmGainXP(pts,'Fielding practice');save();show('#hub');renderHub();
    return modal(`<h3>FIELDING PRACTICE</h3><p>${log.filter(x=>x>0).length} of 8 handled cleanly.</p><p class="px" style="font-size:12px;color:var(--acc)">+${pts} POINTS</p><button class="btn" id="mOk" style="width:100%">DONE</button>`,()=>{})}
-  n++;const ev=isOF?pick(['FO','FO','FO','1B','1B','2B']):'GO',xr=R(),xo=isOF?{}:xr<.15?{pop:1}:xr<.38?{ld:R()<.5?'out':'hit'}:{};
+  n++;const ev=isOF?pick(['FO','FO','FO','1B','1B','2B']):'GO',xr=R(),xo=isOF?{}:xr<.15?{pop:1}:xr<.25?{ld:R()<.5?'out':'hit'}:{};
   prGame({...xo,me:pos==='P'?'SS':pos,ev,igr:!isOF&&!xo.ld&&!xo.pop&&R()<.3,bat:{spd:50},bases:[null,null,null],outs:0,uMe:U,uOp:O,homeTi:S.me,tier,back:'#hub',
    cb:res=>{const good=res.ev==='FO'||(res.run&&res.run.some(r=>r.out));const p0=good?2:res.ev==='1B'&&isOF?1:0;pts+=p0;log.push(p0);next()}})};
  next()}

@@ -2745,7 +2745,9 @@ function pmRun(lab){const me=pmMe(),us=battingUs(),log=[];G.simAB=false;G.pmFiel
    if(IFK2.includes(mp)){const gk=pmFielder('GO',ang);
     if(gk===mp&&ev==='GO'&&R()<.07){G.bat=b;return go(lab,`${sn(b)} lines one at you!`,()=>pmFieldLive(b,'GO',false,null,{ld:'out'}))}
     if(gk===mp&&ev==='1B'&&R()<.14){G.bat=b;return go(lab,`${sn(b)} smokes a liner your way!`,()=>pmFieldLive(b,'1B',false,null,{ld:'hit'}))}
-    if(ev==='FO'&&R()<.07){G.bat=b;return go(lab,`${sn(b)} pops it up! It's yours.`,()=>pmFieldLive(b,'FO',false,null,{pop:1}))}}
+    if(ev==='FO'&&R()<.07){G.bat=b;return go(lab,`${sn(b)} pops it up! It's yours.`,()=>pmFieldLive(b,'FO',false,null,{pop:1}))}
+    if(ev==='FO'&&mp!=='1B'&&R()<.05){G.bat=b;return go(lab,`${sn(b)} skies one toward the ${(POS[mp]||[0])[0]<0?'third':'first'}-base stands! Go get it.`,()=>pmFieldLive(b,'FO',false,null,{pop:'foul'}))}
+    if(ev==='1B'&&R()<.05){G.bat=b;return go(lab,`${sn(b)} bloops one over your head!`,()=>pmFieldLive(b,'FO',false,null,{pop:'bloop'}))}}
    if(mp!=='P'&&fk===mp){const ii=IFK2.includes(mp)&&ev==='GO'&&G.bases[2]&&G.outs<2&&R()<.6;G.bat=b;return go(lab,ii?`Infield in. ${sn(b)} hits it your way!`:`${sn(b)} hits it your way!`,()=>pmFieldLive(b,ev,igr,null,ii?{infIn:1}:null))}
    if(['2B','3B'].includes(ev)&&((S.pm.pos==='SS'&&['LF','CF'].includes(fk))||(S.pm.pos==='2B'&&fk==='RF'))&&G.outs<2&&R()<.6){G.bat=b;return go(lab,`${sn(b)} rips one into the gap! You're the cutoff.`,()=>pmFieldLive(b,ev,false,{ang,of:fk}))}}
   const a=advance(ev,G.bases,b,G.outs,false);G.outs+=a.o;G.bases=G.outs<3?a.nb:[null,null,null];
@@ -2913,12 +2915,13 @@ function pmHsOrder(){if(!S.pm||pmLvl()!=='hs')return;const me=pmMe();if(!me)retu
  else if(S.def[S.pm.pos]!==me.id){for(const k in S.def)if(S.def[k]===me.id)S.def[k]=null;S.def[S.pm.pos]=me.id;fixDef()}
  const slot=me.spd>=Math.max(me.con,me.pow)?0:me.pow>me.con?2:1;S.hO=S.hO.filter(i=>i!==me.id);S.hO.splice(slot,0,me.id)}
 // a ball hit to you in a Player Mode game: play it in the fielding view, then put the result into the game
-window.__ld=k=>{const b=G.bat||lineup()[0];G.bases=[null,null,null];G.outs=0;pmFieldLive(b,'GO',false,null,k==='pop'?{pop:1}:{ld:k})};
+window.__ld=k=>{const b=G.bat||lineup()[0];G.bases=[null,null,null];G.outs=0;pmFieldLive(b,'GO',false,null,k==='pop'?{pop:1}:k==='foul'||k==='bloop'?{pop:k}:{ld:k})};
 window.__feed=fd=>{const b=G.bat||lineup()[0];G.bases=[lineup()[1],null,null];G.outs=0;pmFieldLive(b,'GO',false,null,{feed:fd})};window.__infin=()=>{const b=G.bat||lineup()[0];G.bases=[null,null,lineup()[2]];G.outs=0;pmFieldLive(b,'GO',false,null,{infIn:1})};
 window.__relay=(ev,ang,of)=>{const b=G.bat||lineup()[0];G.bases=[R()<.5?b:null,null,null];pmFieldLive(b,ev,false,{ang,of})};
 function pmFieldLive(b,ev,igr,relay,xo){G.mode='pmfield';$('#banner').hidden=true;
  prGame({...(xo||{}),me:S.pm.pos,ev,igr,relay,bat:b,bases:G.bases.slice(),outs:G.outs,uMe:G.uMe,uOp:G.uOp,homeTi:G.home?S.me:G.opp.ti,tier:prTier(),cb:res=>pmFieldApply(b,res)})}
 function pmFieldApply(b,res){let a,evR;const o0=G.outs;
+ if(res.foul)return say('FOUL BALL',`Still alive · ${pmSit()}`,1200,()=>pmRun(null));
  if(res.ev){evR=res.ev;a=advance(res.ifc?'K':evR,G.bases,b,G.outs,false)}
  else{const nb=[null,null,null];let o=0,runs=0;const outs=res.run.filter(r=>r.out).length;
   for(const r of res.run){if(r.out){o++;continue}let to=r.stay?Math.min(4,r.from+(o0+outs<3?1:0)):r.to;if(r.bat&&!res.relay)to=1;if(to>=4)runs++;else if(to>=1)nb[to-1]=r.p}
@@ -3121,7 +3124,9 @@ function pmHome(){const me=pmMe();if(!me){$('#hBody').innerHTML='<div class="car
    :`<div class="card"><h3>TRANSFER PORTAL</h3><p class="dim" style="margin-top:0">Want a bigger stage or more playing time? Enter the portal and see who calls. You can still withdraw and stay.</p><button class="btn tc" id="pmPort" style="width:100%">ENTER THE TRANSFER PORTAL</button></div>`}
   $('#hBody').innerHTML=h;const q=x=>$('#hBody').querySelector(x);
   if(q('#pmNext'))q('#pmNext').onclick=()=>{S.pm.portal=null;startSeason()};
-  if(q('#pmPort'))q('#pmPort').onclick=()=>{const tgt=pmEval(me)+12,here=COL.teams.findIndex(t=>t.n===S.school),pool=COL.teams.map((_,i)=>i).filter(i=>i!==here&&Math.abs(colLvl(i)-tgt)<=7);S.pm.portal=shuffle(pool).slice(0,rint(2,6)).map(i=>({k:'c',i}));S.recent.unshift(`${me.n} entered the transfer portal`);save();renderHub()};
+  if(q('#pmPort'))q('#pmPort').onclick=()=>{const good=pmGoodYear(me),tgt=pmEval(me)+12+(good?5:0),here=COL.teams.findIndex(t=>t.n===S.school),n=good?rint(11,16):rint(6,9);
+   let pool=[];for(let w=7;w<=40&&pool.length<n+4;w+=4)pool=COL.teams.map((_,i)=>i).filter(i=>i!==here&&Math.abs(colLvl(i)-tgt)<=w);
+   S.pm.portal=shuffle(pool).slice(0,n).sort((x,y)=>colLvl(y)-colLvl(x)).map(i=>({k:'c',i}));if(good)S.recent.unshift(`Big year: ${n} schools are calling`);S.recent.unshift(`${me.n} entered the transfer portal`);save();renderHub()};
   if(q('#pmPortX'))q('#pmPortX').onclick=()=>{S.pm.portal=null;S.recent.unshift(`${me.n} withdrew from the portal`);save();renderHub()};
   $('#hBody').querySelectorAll('[data-tp]').forEach(bt=>bt.onclick=()=>{const i=+bt.dataset.tp;const carry=pmCarry(me.yr);carry.pm.portal=null;pmBegin('col',i,null,carry);S.recent.unshift(`${me.n} transfers in from the portal`)});pmRecWire();if(q('#pmSign'))q('#pmSign').onclick=()=>{S.pm.over=`Signed pro after ${YR[Math.max(1,me.yr-1)]} year · ${d.txt}`;save();renderHub()};
   if(q('#pmBack'))q('#pmBack').onclick=()=>{d.choice=false;S.pm.offMsg=[...(S.pm.offMsg||[]),'You turned down the pros and came back to school.'];save();renderHub()};return}
@@ -3326,7 +3331,11 @@ function prBallStep(b,dt){b.vz-=32.2*dt;b.x+=b.vx*dt;b.y+=b.vy*dt;b.z+=b.vz*dt;
 function prCover(base){const m=PR&&PR.me||'SS';if(PR&&PR.type==='feed'&&base==='2B')return m;if(base==='1B')return m==='1B'?'P':'1B';if(base==='2B')return m==='2B'||m==='1B'?'SS':'2B';if(base==='3B')return m==='3B'?'SS':'3B';return'C'}
 const OFK=['LF','CF','RF'],IFK2=['1B','2B','SS','3B'];
 // the green gets smaller the longer the throw (and with difficulty)
-function pmArmMph(){let a=60;try{const me=S&&S.pm?pmMe():null;if(me)a=me.arm??me.def??60}catch(e){}return Math.round(60+a*.33)}
+// a successful season: hitters .300+, 8+ HR or a .390 OBP; pitchers a sub-3.75 ERA or a strikeout an inning
+function pmGoodYear(me){const H=me.hist||[],st=me.st&&me.st.g>0?me.st:(H.length?H[H.length-1].st:null);if(!st)return false;
+ if(me.t==='H'||st.ab!=null){const ab=st.ab||0;if(ab<50)return false;return st.h/ab>=.3||st.hr>=8||(st.h+st.bb)/(ab+st.bb)>=.39}
+ const o=st.o||0;if(o<60)return false;return st.r*27/o<=3.75||st.k*27/o>=9}
+function pmArmMph(){let a=55;try{const me=S&&S.pm?pmMe():null;if(me)a=me.arm??me.def??55}catch(e){}return Math.round(85+(a-55)*.28)}
 function prHold(base){const P=PR,h=P.F[P.held],cv=P.F[prCover(base)],d=Math.hypot(cv.x-h.x,cv.y-h.y);let gw=clamp(.24*clamp(115/Math.max(d,1),.32,1.15)*PRG[prDiff],.05,.34),g0=.9-gw/2;
  // how much time is there? the runner headed for that base vs. a normal throw
  const r=P.run&&P.run.find(x=>!x.out&&!x.done&&BN[x.to]===base),left=r?(1-r.prog)*90*(r.to-r.from)/r.spd-Math.max(0,(r.t0||0)-P.t):9,spare=left-(d/(82*1.4667)+.12),me=P.held===P.me;
@@ -3355,7 +3364,9 @@ function prUpdate(dt){if(PR.pre)return prPreStep(dt);const P=PR,b=P.ball,me=P.F[
  if(P.phase==='live'&&!P.held&&P.t>.18){const A=PRA[prDiff],LD=P.fly&&b.air?prLand(b):null,bd=LD?Math.hypot(LD[0]-me.x,LD[1]-me.y)*.6:Math.hypot(b.x-me.x,b.y-me.y);P.assist=0;
   if(A.k&&bd<A.r&&me.dive<=0&&!(P.thr&&P.thr.from!=='OF')){let tg=null;
    if(P.thr){tg=P.thr.b}else if(LD){tg=LD}else{for(let q=0;q<2.5;q+=.04){const x=b.x+b.vx*q,y=b.y+b.vy*q;if(Math.hypot(x-me.x,y-me.y)<=25*q+1.5){tg=[x,y];break}}if(!tg)tg=[b.x+b.vx*.4,b.y+b.vy*.4]}
-   const dx=tg[0]-me.x,dy=tg[1]-me.y,dm=Math.hypot(dx,dy),w=A.k*(1-bd/A.r*.5)*(P.pop?.4:1);if(dm>1){const ax=dx/dm,ay=dy/dm;sx=sx*(1-w)+ax*w;sy=sy*(1-w)+ay*w;const mm=Math.hypot(sx,sy);if(mm<.9&&dm>2){sx=sx/(mm||1)*.9;sy=sy/(mm||1)*.9}}P.assist=w}
+   const dx=tg[0]-me.x,dy=tg[1]-me.y,dm=Math.hypot(dx,dy),w=A.k*(1-bd/A.r*.5)*(P.bloop?.12:P.pop?.4:1);if(dm>1){const ax=dx/dm,ay=dy/dm;sx=sx*(1-w)+ax*w;sy=sy*(1-w)+ay*w;const mm=Math.hypot(sx,sy);if(mm<.9&&dm>2){sx=sx/(mm||1)*.9;sy=sy/(mm||1)*.9}}P.assist=w}
+  if(P.type==='feed'&&!P.fed2){const bg=PRB['2B'],dx=bg[0]-me.x,dy=bg[1]-me.y,dm=Math.hypot(dx,dy),zone=P.ofHas||P.thr?18:12;
+   if(dm<zone){if(dm>.8){const w=P.ofHas||P.thr?1:.65;sx=sx*(1-w)+dx/dm*w;sy=sy*(1-w)+dy/dm*w;const mm=Math.hypot(sx,sy);if(mm<.9){sx=sx/(mm||1)*.9;sy=sy/(mm||1)*.9}}else{sx=0;sy=0;me.vx*=.5;me.vy*=.5}P.assist=1;P.onBagAs=1}}
   const m=Math.hypot(sx,sy),vmax=25,acc=75;if(me.dive>0){me.dive-=dt;if(me.dive<=0)me.act='ready'}else{const tx=m>.15?sx/Math.max(1,m)*vmax:0,ty=m>.15?sy/Math.max(1,m)*vmax:0;me.vx+=clamp(tx-me.vx,-acc*dt,acc*dt);me.vy+=clamp(ty-me.vy,-acc*dt,acc*dt);me.act=Math.hypot(me.vx,me.vy)>3?'run':'ready'}
   me.x+=me.vx*dt;me.y+=me.vy*dt}
  if(P.held===P.me){const H0=P.hold;if(me.dive>0){me.dive=0;me.pop=.55;me.vx*=.2;me.vy*=.2}if(me.pop>0)me.pop-=dt;
@@ -3374,7 +3385,7 @@ function prUpdate(dt){if(PR.pre)return prPreStep(dt);const P=PR,b=P.ball,me=P.F[
   if(P.held===k){f.act=P.hold?'throw':'stand';continue}
   if(P.type==='feed'&&k===P.of&&!P.ofHas){t=[b.x+b.vx*.25,b.y+b.vy*.25]}
   const dx=t[0]-f.x,dy=t[1]-f.y,d=Math.hypot(dx,dy),v=Math.min(d/dt,k===P.of?(P.type==='feed'?23:R2?29:27):24);if(d>.6){f.x+=dx/d*v*dt;f.y+=dy/d*v*dt;f.act='run';f.flip=dx<0}else f.act='ready'}
- b._dt=dt;if(!P.held&&!P.thr){const wasAir=b.air;prBallStep(b,dt);if(wasAir&&!b.air&&P.landT==null)P.landT=P.t}
+ b._dt=dt;if(!P.held&&!P.thr){const wasAir=b.air;prBallStep(b,dt);if(wasAir&&!b.air&&P.landT==null){P.landT=P.t;if(P.foulPop&&!P.caught&&P.phase==='live'&&Math.abs(b.x)>b.y){P.foul=1;P.msg='FOUL BALL';P.sub=me.dive>0?'Laid out, just missed':'It drops in the seats side';P.phase='done';prEnd()}}}
  // outfielder picks it up, then hits you (wherever you are) with the throw
  if(R2&&!P.ofHas&&!P.held&&!P.thr&&P.phase==='live'){const o=P.F[P.of];if(Math.hypot(o.x-b.x,o.y-b.y)<3&&b.z<6&&P.landT!=null){P.ofHas=true;P.held=P.of;P.tHeld=P.t+.45;
    // make it a bang-bang play: runners are timed against a well-lined-up relay with a good throw
@@ -3390,7 +3401,7 @@ function prUpdate(dt){if(PR.pre)return prPreStep(dt);const P=PR,b=P.ball,me=P.F[
  if(P.type==='feed'&&!P.fed&&P.held===P.of){const h=P.F[P.of];b.x=h.x;b.y=h.y;b.z=3.2}else if(P.held&&(P.held!==P.of||P.type==='feed')){const h=P.F[P.held];b.x=h.x;b.y=h.y;b.z=3.2}else if(P.held===P.of){const h=P.F[P.of];b.x=h.x;b.y=h.y;b.z=3.2}
  // fielding it: get your body in front of it; a dive stretches your reach
  if(P.phase==='live'&&!P.held&&!P.thr&&(!R2||P.ofHas)&&(P.type!=='feed'||P.ofHas)){const reach=(me.dive>0?6:2.6)+PRA[prDiff].reach,d=Math.hypot(me.x-b.x,me.y-b.y);
-  if(P.fly&&b.air&&d<=reach+.6&&b.z<(me.jump>0?11.5:me.dive>0?6:8.5)&&(b.vz<0||P.ld)&&(!P.ld||b.z>.4)){P.held=P.me;P.caught=true;b.vx=b.vy=b.vz=0;P.msg=me.jump>0?'LEAPING GRAB!':me.dive>0?(P.ld?'DIVING CATCH ON THE LINER!':'DIVING CATCH!'):P.pop?'CAUGHT IT · POP-UP':P.ld?'SNAGGED THE LINER!':'CAUGHT IT!';P.sub='';me.act='catch';P.phase='done';prEnd()}
+  if(P.fly&&b.air&&d<=reach+.6&&b.z<(me.jump>0?11.5:me.dive>0?6:P.bloop?4.8:8.5)&&(b.vz<0||P.ld)&&(!P.ld||b.z>.4)){P.held=P.me;P.caught=true;b.vx=b.vy=b.vz=0;P.msg=me.jump>0?'LEAPING GRAB!':me.dive>0?(P.ld?'DIVING CATCH ON THE LINER!':P.foulPop?'DIVING CATCH IN FOUL GROUND!':'DIVING CATCH!'):P.foulPop?'CAUGHT IT IN FOUL GROUND':P.pop?'CAUGHT IT · POP-UP':P.ld?'SNAGGED THE LINER!':'CAUGHT IT!';P.sub='';me.act='catch';P.phase='done';prEnd()}
   else if(d<=reach&&b.z<(me.dive>0?3.5:4.5)&&P.game&&OFK.includes(P.me)){P.held=P.me;b.vx=b.vy=b.vz=0;me.act='stand';const e0=P.game.ev,late=P.t-(P.landT||P.t);P.hitEv=e0==='FO'?'1B':e0==='3B'?(late<1.6?'2B':'3B'):e0==='2B'?(late<.9?'1B':'2B'):'1B';P.msg=P.hitEv==='1B'?'HELD TO A SINGLE':P.hitEv==='2B'?'IN FOR A DOUBLE':'TRIPLE';P.sub=e0!==P.hitEv&&e0!=='FO'?'Cut it off quick':'';P.phase='done';prEnd()}
   else if(d<=reach&&b.z<(me.dive>0?3.5:4.5)){P.held=P.me;P.dv=me.dive>0;P.cv=[me.vx,me.vy];P.tHeld=P.t+(me.dive>0?.65:.15);{const bs=Math.hypot(b.vx,b.vy);if(PRFX.bare&&bs<45&&Math.hypot(me.vx||0,me.vy||0)>4&&me.dive<=0&&!P.fly){P.bare=true;P.tHeld=P.t+.04;P.msg='BAREHANDED!';P.sub='Throw on the run'}}if(PRFX.dive&&me.dive>0){prFx(b.x,b.y,2.5,8,'#fff3b0',10,.35,1.2);P.msg='THWACK · DIVING STOP!'}if(P.queued){prHold(P.queued);P.queued=null}b.vx=b.vy=b.vz=0;if(!P.bare){P.msg=me.dive>0?(PRFX.dive?'THWACK · DIVING STOP!':'DIVING STOP!'):'FIELDED';P.sub='Hold a base, let go in the green';me.act='stand'}}
   else if(!R2&&IFK2.includes(P.me)&&!(P.fly&&b.air)&&b.y>me.y+12&&Math.hypot(b.x,b.y)>Math.hypot(me.x,me.y)+12){P.through=true;P.phase='hit';P.msg='THROUGH FOR A HIT';P.sub=me.dive>0?'Dove and missed':'Couldn\'t get to it';prEnd()}}
@@ -3409,7 +3420,7 @@ function prRelayArrive(){const P=PR,T=P.thr,me=P.F[P.me],b=P.ball;P.thr=null;con
   P.msg=off<10?'CUT · LINED UP':'CUT · OFF LINE';P.sub=`${Math.round(off)} ft off the line · now hold a base`;me.act='stand'}
  else{b.x=T.b[0];b.y=T.b[1];b.z=0;const dx=T.b[0]-T.a[0],dy=T.b[1]-T.a[1],l=Math.hypot(dx,dy);b.vx=dx/l*28;b.vy=dy/l*28;b.vz=3;P.msg='GOT BY YOU';P.sub='Run it down'}}
 function prFeedArrive(){const P=PR,T=P.thr,me=P.F[P.me],b=P.ball,bg=PRB['2B'];P.thr=null;const reach=3+PRA[prDiff].reach,d=Math.hypot(me.x-T.b[0],me.y-T.b[1]),onBag=Math.hypot(me.x-bg[0],me.y-bg[1])<4.5;
- if(d<=reach){P.held=P.me;P.tHeld=P.t+.12;if(P.queued){prHold(P.queued);P.queued=null}const r=P.run.find(x=>x.from===1&&x.to===2&&!x.out);
+ if(d<=reach||onBag){P.fed2=1;P.held=P.me;P.tHeld=P.t+.12;if(P.queued){prHold(P.queued);P.queued=null}const r=P.run.find(x=>x.from===1&&x.to===2&&!x.out);
   if(r&&onBag&&!r.done){r.out=true;r.done=true;P.marks.push({b:'2B',x:'OUT',age:0});P.outs++;P.repOuts++;P.msg='FORCE AT SECOND';P.sub='Now turn two: throw to first'}
   else if(r&&!onBag){P.msg='OFF THE BAG';P.sub=r.done?'Runner beat it':'Get back to the bag or go to first';if(r.done)r.safe=true}
   else{P.msg='TOO LATE AT SECOND';P.sub='Throw to first'}}
@@ -3418,7 +3429,10 @@ function prFeedArrive(){const P=PR,T=P.thr,me=P.F[P.me],b=P.ball,bg=PRB['2B'];P.
 function prTag(){const P=PR;if(P.type!=='feed'||P.held!==P.me)return;const me=P.F[P.me],bg=PRB['2B'],r=P.run.find(x=>x.from===1&&x.to===2&&!x.out&&!x.done);if(r&&Math.hypot(me.x-bg[0],me.y-bg[1])<4.5){r.out=true;r.done=true;P.marks.push({b:'2B',x:'OUT',age:0});P.outs++;P.repOuts++;P.msg='FORCE AT SECOND';P.sub='Now turn two: throw to first'}}
 function prResultIfDone(){const P=PR;if(P.fly&&!P.held)return;if(P.run.every(r=>r.done||r.out)&&!P.thr&&!P.hold&&P.phase==='live'){P.phase='done';if(!P.repOuts&&!/ERROR|SAFE|OUT|HIT|PLAY/.test(P.msg)){P.msg='SAFE';P.sub=P.held===P.me?'You held on to it':'Runners beat it'}prEnd()}}
 function prThrow(base){const P=PR;if(!P.held||P.thr||!P.hold)return;if(P.t<P.tHeld){P.relAt=base;return}if(P.hold.mode==='set'&&P.held===P.me&&P.t-P.hold.t0<.3){P.relAt=base;return}if(PRM==='two'&&P.held===P.me&&P.hold.pw==null){P.hold.pw=P.hold.p;P.hold.accT=P.t;return}const H0=P.hold,p=PRM==='two'&&H0.pw!=null?H0.pw:H0.p,acc=H0.pw!=null?Math.sin((P.t-H0.accT)*5.5):null;P.hold=null;
- const from=P.F[P.held],green=p>=H0.g0&&p<=H0.g0+H0.gw,over=p>H0.g0+H0.gw,weak=p<H0.g0-.12,arm=(P.held===P.me?pmArmMph():80)-(H0.mode==='run'?5:0),mph=Math.round(arm*(.55+.45*Math.min(p,1))+(over?(p-1)*22:0));
+ const from=P.F[P.held],green=p>=H0.g0&&p<=H0.g0+H0.gw,over=p>H0.g0+H0.gw,weak=p<H0.g0-.12,top=P.held===P.me?pmArmMph():85,kd=H0.kind||'routine',close=clamp((1.1-(H0.spare??2))/1.1,0,1),
+  bv=kd==='routine'||kd==='arm'||P.type==='feed'?top+close*5-(kd==='arm'?1:0):top-(kd==='jump'||kd==='dive'||kd==='bare'?15:kd==='arm'?11:12)*clamp(((H0.spd||1.3)-1)/.32,.35,1)+close*2,
+  pw=clamp(.8+.2*Math.min(p,1)/Math.max(.3,H0.g0+H0.gw/2),.8,1.04),short=H0.d<75,
+  mph=Math.round(short?Math.min(bv*pw,42+H0.d*.45):bv*pw+(over?(p-1)*10:0)+(R()-.5)*2);
  const cov=P.F[prCover(base)],tgt0=[cov.x,cov.y],ds=clamp(H0.d/120,1,1.9),err=(acc!=null?(green||!over?(Math.abs(acc)<.15?R()*.5:Math.abs(acc)*5.5):2+R()*5):(green?R()*1.1:over?2+R()*5:.6+R()*2.6))*ds*(H0.mode==='run'?1.35:1),a=R()*6.283,tgt=[tgt0[0]+Math.cos(a)*err,tgt0[1]+Math.sin(a)*err];
  const d=Math.hypot(tgt[0]-from.x,tgt[1]-from.y),dur=d/(mph*1.4667)*(weak?1.12:1)+.12;
  P.thr={base,from:P.held,a:[from.x,from.y],b:tgt,u:0,dur,arc:Math.min(9,d/22),err,low:(weak&&d>60)||(d>175&&!green),mph,green,over};
@@ -3426,7 +3440,7 @@ function prThrow(base){const P=PR;if(!P.held||P.thr||!P.hold)return;if(P.t<P.tHe
  if(P.bare&&from===P.F[P.me])P.thr.side=1;
  {const rr=P.run.find(x=>!x.out&&!x.done&&BN[x.to]===base);if(rr&&P.bang){rr.spd=(1-rr.prog)*90*(rr.to-rr.from)/Math.max(.2,dur+P.bang)}if(rr&&PRFX.slow){const left=(1-rr.prog)*90*(rr.to-rr.from)/rr.spd-Math.max(0,(rr.t0||0)-P.t);if(Math.abs(left-dur)<.16)P.slow={a:P.t+Math.max(0,dur-.55),b:P.t+dur+.3,base}}}
  P.held=null;from.act='throw2';
- P.lastThrow=`${mph} MPH · ${Math.round(H0.d)} FT ${acc!=null&&Math.abs(acc)<.15&&green?'· PERFECT THROW':green?'· IN THE GREEN':over?'· OVERTHROWN':'· SHORT'}`}
+ P.lastThrow=`${short?'':mph+' MPH · '}${Math.round(H0.d)} FT ${acc!=null&&Math.abs(acc)<.15&&green?'· PERFECT THROW':green?'· IN THE GREEN':over?'· OVERTHROWN':'· SHORT'}`}
 function prArrive(){const P=PR,T=P.thr;P.thr=null;const base=T.base,ck=prCover(base),cov=P.F[ck],bp=PRB[base];const callIt=()=>{if(P.slow&&P.slow.base===base){const out=P.marks.some(m=>m.b===base&&m.x==='OUT'&&m.age<.1);P.call={base,out,t:0};prFx(bp[0],bp[1],.5,14,'rgba(170,110,60,.85)',8,.8,2.2);P.shake=.15}};setTimeout(callIt,0);
  const onBag=Math.hypot(cov.x-bp[0],cov.y-bp[1])<4;let caught=T.err<1.5||(T.err<4&&R()<.75),how=T.err<1.5?'':T.err<4?'He stretches':'Way off line';
  if(T.low&&caught&&R()<.4){caught=R()<.6;how=caught?'Short hop, picked':'Short hop, gets by'}
@@ -3442,7 +3456,7 @@ function prArrive(){const P=PR,T=P.thr;P.thr=null;const base=T.base,ck=prCover(b
  setTimeout(()=>{if(PR===P)prResultIfDone()},400)}
 function prEnd(){PR.reps++;PR.phase=PR.phase==='live'?'done':PR.phase;$('#pNext').hidden=false;if(PR.game){$('#pNext').textContent='CONTINUE';const P=PR;clearTimeout(prEnd.t);prEnd.t=setTimeout(()=>{if(PR===P&&P.game&&!P.gone)prGameDone()},3200)}}
 // behind view faces home on a ground ball, and faces the outfield while you go out for a relay
-function prMirror(){const P=PR;if(prView!=='behind'||!P)return false;if(P.pre)return P.bvIn=true;if(P.game&&(OFK.includes(P.me)||P.pop)){const b=P.ball,me=P.F[P.me];if(!P.held&&(P.pop?prLand(b)[1]:b.y)>me.y+10&&b.air)P.bvIn=false;else if(P.held||b.y<me.y-6)P.bvIn=true;return P.bvIn!==false}const b=P.ball,me=P.F[P.me];
+function prMirror(){const P=PR;if(prView!=='behind'||!P)return false;if(P.pre)return P.bvIn=true;if(P.game&&(OFK.includes(P.me)||P.pop)){const b=P.ball,me=P.F[P.me];if(!P.held&&b.air&&(P.fly?prLand(b)[1]:b.y)>me.y+10)P.bvIn=false;else if(P.held||(P.bvIn!==false&&b.y<me.y-6))P.bvIn=true;return P.bvIn!==false}const b=P.ball,me=P.F[P.me];
  const out=P.type==='relay'&&P.held!==P.me&&(!P.ofHas||P.thr&&P.thr.from==='OF'||P.held===P.of||(!P.held&&b.y>me.y+4&&!P.thr));
  if(out)P.bvIn=false;else if(P.held===P.me||P.type!=='relay')P.bvIn=true;return P.bvIn}
 function prMeterAlt(c,P){const H=P.hold,me=P.F[P.held]||P.F[P.me],sp=proj(me.x,me.y,0),g0=H.g0,gw=H.gw,inG=H.p>=g0&&H.p<=g0+gw,lab=`TO ${H.base==='H'?'HOME':H.base}${H.mode==='run'?' · ON THE RUN':''}`;
@@ -3544,7 +3558,12 @@ function prGame(o){const F={};for(const k of POSK)F[k]={x:POS[k][0],y:POS[k][1],
    const a0=Math.atan2(me[0],me[1]-2),tx=me[0]+Math.cos(a0)*off,ty=me[1]-Math.sin(a0)*off,ev=rn(90,108),v=ev*1.4667*.92,t=Math.hypot(tx,ty-2)/v,vz=(hz-3+16.1*t*t)/t,ang2=Math.atan2(tx,ty-2);
    P.ev=Math.round(ev);P.ld=kind;P.fly=true;P.ball={x:0,y:2,z:3,vx:Math.sin(ang2)*v,vy:Math.cos(ang2)*v,vz,air:1}}
   else{// a pop-up: way up, comes down somewhere near you
-   let L;if(R()<.4){const out=Math.atan2(me[0],me[1]),dd=rn(35,70),lat=rn(-22,22);L=[me[0]+Math.sin(out)*dd+Math.cos(out)*lat,me[1]+Math.cos(out)*dd-Math.sin(out)*lat]}else{const a=R()*6.283,d=rn(6,28);L=[me[0]+Math.cos(a)*d,Math.max(20,me[1]+Math.sin(a)*d*.8)]}const T=rn(3.8,5.2);P.ev=Math.round(rn(62,80));P.pop=true;P.fly=true;P.ball={x:0,y:2,z:3,vx:L[0]/T,vy:(L[1]-2)/T,vz:(16.1*T*T-3)/T,air:1}}}
+   let L,T=rn(3.8,5.2);const pk=o.pop==='foul'||o.pop==='bloop'?o.pop:R()<.22&&o.me!=='1B'&&o.me!=='P'?'foul':R()<.18?'bloop':'reg',sd=me[0]<0?-1:1;
+   if(pk==='foul'){// drifting toward the stands: past the line on your side, behind third (or first)
+    const y=rn(55,95),x=sd*(y+rn(8,22));L=[x,y];T=rn(4.6,5.6);P.foulPop=1}
+   else if(pk==='bloop'){// a blooper over your head into shallow outfield: you'll have to lay out
+    const out=Math.atan2(me[0],me[1])+sd*rn(-.25,.35),dd=rn(64,76);L=[me[0]+Math.sin(out)*dd,me[1]+Math.cos(out)*dd];T=rn(2.45,2.7);P.bloop=1}
+   else if(R()<.4){const out=Math.atan2(me[0],me[1]),dd=rn(35,70),lat=rn(-22,22);L=[me[0]+Math.sin(out)*dd+Math.cos(out)*lat,me[1]+Math.cos(out)*dd-Math.sin(out)*lat]}else{const a=R()*6.283,d=rn(6,28);L=[me[0]+Math.cos(a)*d,Math.max(20,me[1]+Math.sin(a)*d*.8)]}P.ev=Math.round(rn(62,80));P.pop=true;P.fly=true;P.ball={x:0,y:2,z:3,vx:L[0]/T,vy:(L[1]-2)/T,vz:(16.1*T*T-3)/T,air:1}}}
  else if(IF){const af=Math.atan2(me[0],me[1])*180/Math.PI,side=R()<.5?-1:1,fg=o.fg,ang=(fg?fg.ang:o.igr?af+side*rn(8,14):af+rn(-9,9))*Math.PI/180,ev=fg?fg.ev:o.igr?rn(88,106):rn(64,98),v=ev*1.4667*.8;
   P.ev=Math.round(ev);P.ball={x:0,y:2,z:2,vx:Math.sin(ang)*v,vy:Math.cos(ang)*v,vz:fg?fg.hop:rn(4,11)}}
  else{const e=o.ev;let L,T;const a0=Math.atan2(me[0],me[1]);
@@ -3585,7 +3604,7 @@ function prGame(o){const F={};for(const k of POSK)F[k]={x:POS[k][0],y:POS[k][1],
  try{if(S&&S.diff&&PRA[S.diff])prDiff=S.diff}catch(e){}
  if(!prRaf)prRaf=requestAnimationFrame(prLoop)}
 function prGameDone(){const P=PR;if(!P||!P.game||P.gone)return;P.gone=true;clearTimeout(prEnd.t);const o=P.game;cancelAnimationFrame(prRaf);prRaf=0;
- let res;if(P.fly&&(P.caught||OFK.includes(P.me)||P.through))res=P.caught?{ev:'FO'}:{ev:P.hitEv||(o.ev==='FO'?'1B':o.ev)};else if(P.through)res={ev:'1B'};else res={kind:P.err?'E':'IF',run:P.run};
+ let res;if(P.foul)res={foul:1};else if(P.fly&&(P.caught||OFK.includes(P.me)||P.through))res=P.caught?{ev:'FO'}:{ev:P.hitEv||(o.ev==='FO'?'1B':o.ev)};else if(P.through)res={ev:'1B'};else res={kind:P.err?'E':'IF',run:P.run};
  res.msg=P.msg;if(res.ev==='FO'&&P.caught&&IFK2.includes(P.me))res.ifc=1;if(P.type==='relay'&&!res.ev){res.relay=1;res.ev0=o.ev}if(P.myA){const me2=pmMe();if(me2)me2.ast=(me2.ast||0)+1}PR=null;show(o.back||'#game');o.cb(res)}
 // where the live fielding view's park comes from
 function prTier(){if(G&&G.park&&G.park.omaha)return 4;if(LGK==='hs')return 0;if(LGK==='juco')return 1;const h=G?(G.home?S.me:G.opp.ti):S.me,pr=prestigeOf(h);return pr<.33?1:pr<.62?2:3}

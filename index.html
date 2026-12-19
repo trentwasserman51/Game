@@ -865,13 +865,15 @@ function newPitch(){
  const o=G.opp.o,op=G.oppP,A=arsOf(op),fbk=A[0].k,w=A.map((a,i)=>i===0?(G.b>=3?.65:.42):(1-.42)/(A.length-1)*(a.q/60));let x=R()*w.reduce((a,b)=>a+b),pick=A[0];for(let i=0;i<A.length;i++){if(x<w[i]){pick=A[i];break}x-=w[i]}
  const k=pick.k,mph=Math.round(pick.v+rint(-2,1));
  const BM=!!(G.bp&&G.bp.mode==='machine'),BBk=BM&&10-G.bp.left>=5,BL=!!(G.bp&&G.bp.mode==='live'),cm=BL?rint(58,64):0;
- const pt={k:G.bp?(BM?(BBk?'SL':'FB'):fbk):k,mph:G.bp?(BM?(BBk?rint(85,88):rint(99,101)):Math.round(cm*60.5/45)):mph,disp:BL?cm:null,slot:BM?'otp':op.slot,lh:BM?false:op.th==='L',mv:G.bp?(BM?(BBk?1.75:1):.5):.85+pick.q/330,vk:dif().vk*(G.bp&&!BM&&!BL?.82:1)};
+ const pt={k:G.bp?(BM?(BBk?'SL':'FB'):fbk):k,mph:G.bp?(BM?(BBk?rint(85,88):rint(99,101)):Math.round(cm*60.5/45)):mph,disp:BL?cm:null,slot:BM?'otp':BL?'h34':op.slot,lh:BM||BL?false:op.th==='L',mv:G.bp?(BM?(BBk?1.75:1):.5):.85+pick.q/330,vk:dif().vk*(G.bp&&!BM&&!BL?.82:1)};
  const zp=clamp(.48+(G.b>=3?.22:0)-(G.s>=2&&G.b<3?.12:0)+(o-55)*.004,.3,.8);
  if(G.bp){pt.tx=(R()*2-1)*ZW*.6;pt.tz=ZZ+(R()*2-1)*ZH*.6}else if(R()<zp){pt.tx=(R()*2-1)*ZW*.95;pt.tz=ZZ+(R()*2-1)*ZH*.95}
  else if(R()<.5){pt.tx=(R()<.5?-1:1)*ZW*(1.25+R()*.9);pt.tz=ZZ+(R()*2-1)*ZH*1.2}
  else{pt.tx=(R()*2-1)*ZW*1.2;pt.tz=ZZ+(R()<.6?-1:1)*ZH*(1.25+R()*.8)}
  if(BM){pt.tx=(R()*2-1)*ZW*(BBk?.85:.7);pt.tz=ZZ+(R()*2-1)*ZH*.7-(BBk?.25:0)}
  pt.inZ=Math.abs(pt.tx)<=ZW&&Math.abs(pt.tz-ZZ)<=ZH;pt.ox=(R()-.5)*.5;pt.oz=(R()-.5)*.5;phys(pt);
+ // live BP: the coach throws right-handed from 45 ft behind the L screen, so the ball leaves his hand (about 43 ft out, arm side, over the low part of the screen), not the mound
+ if(BL){const ry=43.2,k=ry/RY,T=pt.T;pt.ry=ry;pt.v0*=k;pt.D*=k;pt.rx=-1.75;pt.rz=5.6;pt.vx=(pt.tx-pt.rx-.5*pt.ax*T*T)/T;pt.vz=(pt.tz-pt.rz-.5*pt.az*T*T)/T}
  if(BM){pt.rx=0;pt.rz=5.3;const T=pt.T;pt.vx=(pt.tx-pt.rx-.5*pt.ax*T*T)/T;pt.vz=(pt.tz-pt.rz-.5*pt.az*T*T)/T;pt.mach=1}
  const wind=(G.bases.some(Boolean)?.68:1)*(.9+R()*1.1),mid=G.b+G.s>0,gap=mid?Math.max(.4,4.3-wind):1.2;// about 5 s from one pitch to the next, like a real pitcher between pitches
  resetPitch();Object.assign(G,{pt,mode:'windup',t0:performance.now()+(G.bp?.7:gap)*1000,wind:G.bp?(BM?1.1:.8):wind});hud();
@@ -1868,7 +1870,7 @@ function batterPose(now){
  if(G.rel&&G.pt&&(G.mode==='pitch'||G.mode==='between')){const k=(now-G.rel)/1000;if(k<.2)return mixP(PO.bload,PO.bstride,sm(k/.2));if(k<G.pt.T+.25)return PO.bstride;return mixP(PO.bstride,PO.bst,sm((k-G.pt.T-.25)/.4))}
  return PO.bst;
 }
-const pitchPos=(pt,s)=>{const t=s*pt.T;return[(pt.rx??RX)+pt.vx*t+.5*pt.ax*t*t,RY-(pt.v0*t-.5*pt.D*t*t),(pt.rz??RZ)+pt.vz*t+.5*pt.az*t*t]};
+const pitchPos=(pt,s)=>{const t=s*pt.T;return[(pt.rx??RX)+pt.vx*t+.5*pt.ax*t*t,(pt.ry??RY)-(pt.v0*t-.5*pt.D*t*t),(pt.rz??RZ)+pt.vz*t+.5*pt.az*t*t]};
 /* ---- painted ballpark backdrop for the batting view ---- */
 let BG=null,BGkey='';
 const ADS=[['SLIDER SODA','#ffcf3a','#c2185b'],['DUGOUT BBQ','#2e7d32','#fff'],['BIG LEAGUE CHEW-Z','#1565c0','#fff'],['PIXEL BANK','#fff','#263238'],['DIAMOND TIRE','#d84315','#fff'],['OMAHA SEED CO','#6a1b9a','#ffeb3b'],['RALLY CAP','#00838f','#fff'],['BULLPEN BURGERS','#ff7043','#3e2723']];

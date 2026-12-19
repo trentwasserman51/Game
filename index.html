@@ -2826,6 +2826,7 @@ function pmBegin(kind,ti,lg,carry){closeModal();const cid=carry?carry.cid:null;S
  else{p=isP?mkP(0,1,'SP',40):mkH(0,1,pos,40);Object.assign(p,PMC.rat);p.n=`${PMC.first} ${PMC.last}`;p.fn=PMC.first;p.ln=PMC.last;if(PMC.look)p.sk=PMC.look.skin;p.yr=kind==='hs'?4:1;if(isP)p.th=PMC.hand;else p.hand=PMC.hand;p.pm=1}
  S.players.push(p);
  S.pm=carry?{...carry.pm,id:p.id,lvl:kind,decide:null,draft:null,offMsg:null,rec:{off:[],int:[]},year:p.yr}:{id:p.id,pos,path:PMC.path,drills:2,dl:[],year:p.yr,start:S.season,look:PMC.look||lookRand(),lvl:kind,rec:{off:[],int:[]}};
+ if(!carry&&isP){p.slot=PMC.slot||'h34';p.ars=null;pmBuildArs(p,[PMC.fb||'FB',...((PMC.p2||[]).length===2?PMC.p2:['SL','CH'])],ti);S.pm.arsSet=1}
  if(kind==='juco')S.pm.jy=carry&&carry.jy?carry.jy:1;
  if(kind==='hs'){S.pm.jlg=genJUCO();const jn=S.pm.jlg.teams.length,pk2=new Set();while(pk2.size<2)pk2.add(rint(0,jn-1));for(const i of pk2)S.pm.rec.off.push({k:'j',i,w:-1});S.pm.recLog=[{w:-1,news:[...pk2].map(i=>`OFFER from ${S.pm.jlg.teams[i].n} (JUCO)`)}]}
  if(carry){S.season=carry.season+1;S.history=[];makePoll(`PRESEASON TOP 25 · ${YEAR(S.season)}`)}
@@ -2938,7 +2939,9 @@ function hsBracket(){const H=S.hsp,nm=(i,sd)=>i==null?'TBD':`${H.seed[i]&&sd?`<s
  $('#hBody').innerHTML=h+'</div>'}
 
 // high school: your player starts every game and hits 1st, 2nd or 3rd (leadoff if speed is his best tool, 3rd if power, 2nd if contact)
-function pmHsOrder(){if(!S.pm||pmLvl()!=='hs')return;const me=pmMe();if(!me)return;
+// past high school a pitcher only pitches: no at-bats, no DH, no hitting practice
+function pmNoTw(){if(!S||!S.pm||pmLvl()==='hs')return;const me=pmMe();if(!me||me.t!=='P'||!me.tw)return;me.tw=0;for(const k in S.def)if(S.def[k]===me.id)S.def[k]=null;S.hO=(S.hO||[]).filter(i=>i!==me.id);try{fixDef()}catch(e){}save()}
+function pmHsOrder(){pmNoTw();if(!S.pm||pmLvl()!=='hs')return;const me=pmMe();if(!me)return;
  if(me.t==='P'){if(!me.tw){const b0=(me.stf+me.ctl)/2-4;me.tw=1;me.con=clamp(Math.round(b0+rint(-3,3)),20,90);me.pow=clamp(Math.round(b0+rint(-3,3)),20,90);me.spd=clamp(Math.round(b0+rint(-4,4)),20,90);me.def=clamp(Math.round(b0),20,90);me.hand=me.th||'R'}
   if(S.def.DH!==me.id){S.def.DH=me.id;const st=DPOS.map(k=>S.def[k]).filter(Boolean);S.hO=[...st,...S.hO.filter(i=>!st.includes(i))]}}
  else if(S.def[S.pm.pos]!==me.id){for(const k in S.def)if(S.def[k]===me.id)S.def[k]=null;S.def[S.pm.pos]=me.id;fixDef()}
@@ -3051,19 +3054,60 @@ function penScore(){const B=G.pen,pt=G.pt,c=B.call;if(!pt||!c)return;const cw=ZW
  G.call={t:q===3?'IN THE ZONE +6':q===2?'JUST OFF +4':q===1?'STRIKE, WRONG SPOT +2':'MISSED',until:performance.now()+1000,c:q>=2?'#4be08b':q?'#ffd23f':'#ff5d73'}}
 function penDone(){const B=G.pen,pts=B.pts;for(const id of['#bSimAB','#bAuto'])$(id).style.visibility='';liveClear();G.mode='over';G=null;(S.pm.prac=S.pm.prac||{}).b=pmWeekKey();pmGainXP(pts,'Bullpen');save();show('#hub');renderHub();
  modal(`<h3>BULLPEN · 15 PITCHES</h3><p>${B.log.filter(x=>x===3).length} in the zone called, ${B.log.filter(x=>x===2).length} just off, ${B.log.filter(x=>!x).length} missed. Accuracy ${B.pts} / 90.</p><p class="px" style="font-size:12px;color:var(--acc)">+${pts} POINTS</p><button class="btn" id="mOk" style="width:100%">DONE</button>`,()=>{})}
-function pmPracCard(me){const isP=me.t==='P',hits=!isP||me.tw,fd=pmPracDone('f'),bd=pmPracDone('b'),md=pmPracDone('m'),gd=pmPracDone('g'),xp=S.pm.xp||0;
+/* ---- your pitches and arm angle (Player Mode pitchers) ----
+   start with 3 (a fastball + 2), a 4th unlocks once you're a college starter, a 5th costs 100 points */
+const PM_FBS=['FB','SI'],PM_OFF=['SL','CB','CH','SP','CT'],PM_SL=['otp','h34','34','l34','side'],ARS_OFF={FB:0,SI:-1,CT:-5,SL:-9,CH:-9,CB:-14,SP:-8};
+function pmBuildArs(p,ks,ti){const o0=p.ars&&p.ars[0],fb=o0?o0.v-ARS_OFF[o0.k]:fbVel(p,ti!=null?ti:S&&S.me);
+ p.ars=ks.map((k,i)=>{const o=(p.ars||[]).find(a=>a.k===k);return o?{...o}:{k,v:Math.min(99,Math.round(fb+ARS_OFF[k])),q:clamp(Math.round((p.stf||55)+rint(-4,4)-(i>2?4:0)),25,99)}})}
+function pmColStarter(){const me=pmMe();if(!me||pmLvl()==='hs')return false;const i=S.pO.indexOf(me.id);return i>=0&&i<4}
+function pmArsMax(){if(pmColStarter())S.pm.ars4=1;return 3+(S.pm.ars4?1:0)+(S.pm.ars5?1:0)}
+function pmArsCard(me){const A=arsOf(me),mx=pmArsMax(),xp=S.pm.xp||0;
+ const list=A.map(a=>`<span class="tag" style="display:inline-block;margin:2px 4px 2px 0;padding:3px 7px;border:1px solid var(--line,#444);border-radius:5px">${TYP[a.k]?TYP[a.k].n:a.k} <b>${a.v}</b></span>`).join('');
+ let act='';
+ if(!S.pm.arsSet)act=`<button class="btn" id="pmArsSet" style="width:100%;margin-top:8px">CHOOSE YOUR PITCHES & ARM ANGLE</button>`;
+ else if(A.length<mx)act=`<button class="btn" id="pmArsAdd" style="width:100%;margin-top:8px">PICK YOUR ${A.length===3?'4TH':'5TH'} PITCH</button>`;
+ else if(S.pm.ars4&&!S.pm.ars5&&A.length<5)act=`<button class="btn" id="pmArsBuy" style="width:100%;margin-top:8px" ${xp<100?'disabled':''}>LEARN A 5TH PITCH · 100 PTS</button>`;
+ const note=!S.pm.ars4?'Your 4th pitch unlocks once you are a college starter.':'';
+ return`<div class="card"><h3>YOUR PITCHES</h3><p class="dim" style="margin-top:0">Arm angle: <b>${(SLOTS[me.slot]||SLOTS.h34).n}</b></p><div>${list}</div>${act}${note?`<p class="dim" style="font-size:14px;margin-bottom:0">${note}</p>`:''}</div>`}
+function pmArsWire(){const q=x=>$('#hBody').querySelector(x);if(q('#pmArsSet'))q('#pmArsSet').onclick=()=>pmArsModal('set');if(q('#pmArsAdd'))q('#pmArsAdd').onclick=()=>pmArsModal('add');if(q('#pmArsBuy'))q('#pmArsBuy').onclick=()=>pmArsModal('buy')}
+function pmArsModal(mode){const me=pmMe(),A=arsOf(me),have=A.map(a=>a.k);
+ if(mode==='set'){const mx=pmArsMax(),st={slot:me.slot||'h34',fb:PM_FBS.includes(have[0])?have[0]:'FB',o:have.filter(k=>PM_OFF.includes(k)).slice(0,mx-1)};
+  const draw=()=>{const need=mx-1;modal(`<h3>YOUR PITCHES & ARM ANGLE</h3>
+  <label style="margin-top:0">Arm angle</label><div class="seg" id="aSl">${PM_SL.map(k=>`<button data-v="${k}" class="${st.slot===k?'on':''}">${SLOTS[k].n.toUpperCase()}</button>`).join('')}</div>
+  <label>Fastball</label><div class="seg" id="aFb">${PM_FBS.map(k=>`<button data-v="${k}" class="${st.fb===k?'on':''}">${TYP[k].n}</button>`).join('')}</div>
+  <label>Pick ${need} more (${st.o.length}/${need})</label><div class="seg" id="aOf">${PM_OFF.map(k=>`<button data-v="${k}" class="${st.o.includes(k)?'on':''}">${TYP[k].n}</button>`).join('')}</div>
+  <p class="dim" style="font-size:14px">You get ${mx} pitches${mx<4?'. A 4th unlocks once you are a college starter, and a 5th costs 100 points after that':''}.</p>
+  <div class="row2"><button class="btn alt" id="aX">CANCEL</button><button class="btn" id="aOk" ${st.o.length<need?'disabled':''}>SAVE</button></div>`,()=>{});
+   $('#aSl').querySelectorAll('button').forEach(b=>b.onclick=()=>{st.slot=b.dataset.v;draw()});
+   $('#aFb').querySelectorAll('button').forEach(b=>b.onclick=()=>{st.fb=b.dataset.v;draw()});
+   $('#aOf').querySelectorAll('button').forEach(b=>b.onclick=()=>{const k=b.dataset.v;if(st.o.includes(k))st.o=st.o.filter(x=>x!==k);else{st.o.push(k);if(st.o.length>need)st.o.shift()}draw()});
+   $('#aX').onclick=()=>{closeModal();renderHub()};
+   $('#aOk').onclick=()=>{if(st.o.length<need)return;me.slot=st.slot;pmBuildArs(me,[st.fb,...st.o]);S.pm.arsSet=1;save();closeModal();renderHub()}};
+  return draw()}
+ if(mode==='buy'&&(S.pm.xp||0)<100)return;
+ const opts=[...PM_FBS,...PM_OFF].filter(k=>!have.includes(k));let pick=null;
+ const draw=()=>{modal(`<h3>${mode==='buy'?'LEARN A 5TH PITCH · 100 PTS':`PICK YOUR ${A.length===3?'4TH':'5TH'} PITCH`}</h3>
+  <p class="dim" style="margin-top:0">You throw: ${A.map(a=>TYP[a.k].n).join(', ')}.</p>
+  <div class="seg" id="aNew">${opts.map(k=>`<button data-v="${k}" class="${pick===k?'on':''}">${TYP[k].n}</button>`).join('')}</div>
+  <div class="row2" style="margin-top:12px"><button class="btn alt" id="aX">CANCEL</button><button class="btn" id="aOk" ${pick?'':'disabled'}>${mode==='buy'?'LEARN IT · 100 PTS':'ADD IT'}</button></div>`,()=>{});
+  $('#aNew').querySelectorAll('button').forEach(b=>b.onclick=()=>{pick=b.dataset.v;draw()});
+  $('#aX').onclick=()=>{closeModal();renderHub()};
+  $('#aOk').onclick=()=>{if(!pick)return;if(mode==='buy'){if((S.pm.xp||0)<100)return;S.pm.xp-=100;S.pm.ars5=1;(S.pm.xpLog=S.pm.xpLog||[]).unshift(`-100 · learned ${TYP[pick].n}`)}pmBuildArs(me,[...have,pick]);save();closeModal();renderHub()}};
+ draw()}
+function pmPracCard(me){const isP=me.t==='P',hits=!isP||me.tw,hsP=isP&&!!me.tw,fd=pmPracDone('f'),bd=pmPracDone('b'),md=pmPracDone('m'),gd=pmPracDone('g'),xp=S.pm.xp||0;
  const B=(id,done,on,off)=>`<button class="btn${done?' alt':''}" id="${id}" ${done?'disabled':''}>${done?'✓ '+off:on}</button>`;
  const keys=isP?[['stf','STUFF'],['ctl','CONTROL'],['sta','STAMINA']]:[['con','CONTACT'],['pow','POWER'],['spd','SPEED'],['def','FIELDING'],['arm','ARM']];
- return`<div class="card"><h3>PRACTICE & UPGRADES</h3><p class="px" style="font-size:11px;color:var(--acc);margin-top:0">${xp} POINTS</p>
- <div class="row2">${B('pmFP',fd,'LIVE FIELDING','LIVE FIELDING')}${B('pmFG',gd,'FUNGO CLOCK','FUNGO CLOCK')}</div>
- <div class="row2" style="margin-top:8px">${hits?B('pmBP',bd,'LIVE ARM BP','LIVE ARM')+B('pmMC',md,'CAGE MACHINE','CAGE MACHINE'):B('pmBP',bd,'BULLPEN SESSION','BULLPEN')}</div>
- ${hits&&BR_ON?`<div class="row2" style="margin-top:8px">${B('pmSD',pmPracDone('r'),'STEAL DRILL','STEAL DRILL')}</div>`:''}
- <div class="dim" style="font-size:13px;margin:12px 0 6px">FREE PRACTICE · no points, no limit</div>
- <div class="row2">${hits?'<button class="btn alt" id="pmFM">FREE MACHINE</button>':''}<button class="btn alt" id="pmFF">FREE FIELDING</button></div>
+ return`${isP?pmArsCard(me):''}<div class="card"><h3>PRACTICE & UPGRADES</h3><p class="px" style="font-size:11px;color:var(--acc);margin-top:0">${xp} POINTS</p>
+ ${isP&&!hsP?`<div class="row2">${B('pmBP',bd,'BULLPEN SESSION','BULLPEN')}</div>`:hsP?`<div class="row2">${B('pmMC',md,'CAGE MACHINE','CAGE MACHINE')}${B('pmFG',gd,'FUNGO CLOCK','FUNGO CLOCK')}</div>
+ <div class="row2" style="margin-top:8px">${B('pmBP',bd,'BULLPEN SESSION','BULLPEN')}</div>`:`<div class="row2">${B('pmFP',fd,'LIVE FIELDING','LIVE FIELDING')}${B('pmFG',gd,'FUNGO CLOCK','FUNGO CLOCK')}</div>
+ <div class="row2" style="margin-top:8px">${hits?B('pmBP',bd,'LIVE ARM BP','LIVE ARM')+B('pmMC',md,'CAGE MACHINE','CAGE MACHINE'):B('pmBP',bd,'BULLPEN SESSION','BULLPEN')}</div>`}
+ ${hits&&!hsP&&BR_ON?`<div class="row2" style="margin-top:8px">${B('pmSD',pmPracDone('r'),'STEAL DRILL','STEAL DRILL')}</div>`:''}
+ ${isP&&!hsP?'':`<div class="dim" style="font-size:13px;margin:12px 0 6px">FREE PRACTICE · no points, no limit</div>
+ <div class="row2">${hits?'<button class="btn alt" id="pmFM">FREE MACHINE</button>':''}<button class="btn alt" id="pmFF">FREE FIELDING</button></div>`}
  <p class="dim" style="font-size:15px">Once a week each. Clean plays and hard contact earn points; you also get 2 points for every game.</p>
  ${keys.map(([k,n])=>{const c=pmUpCost(me[k]);return`<div class="li"><span class="n">${n} <b>${me[k]}</b></span><button class="btn" data-up="${k}" style="min-width:110px;padding:8px" ${xp<c||me[k]>=99?'disabled':''}>+1 · ${c} PTS</button></div>`}).join('')}
  ${(S.pm.xpLog||[]).length?`<p class="dim" style="font-size:14px;margin-bottom:0">${S.pm.xpLog.slice(0,3).map(esc).join(' · ')}</p>`:''}</div>`}
-function pmPracWire(me){const q=x=>$('#hBody').querySelector(x);if(q('#pmFP'))q('#pmFP').onclick=()=>pmFieldPrac();if(q('#pmBP'))q('#pmBP').onclick=()=>(me.t==='P'&&!me.tw?pmPenPrac():pmBatPrac('live'));if(q('#pmMC'))q('#pmMC').onclick=()=>pmBatPrac('machine');if(q('#pmFG'))q('#pmFG').onclick=()=>pmFungo();if(q('#pmSD'))q('#pmSD').onclick=()=>pmBRPrac();if(q('#pmFM'))q('#pmFM').onclick=()=>pmFreeSetup(true);if(q('#pmFF'))q('#pmFF').onclick=()=>pmFieldPrac(true);
+function pmPracWire(me){pmArsWire();const q=x=>$('#hBody').querySelector(x);if(q('#pmFP'))q('#pmFP').onclick=()=>pmFieldPrac();if(q('#pmBP'))q('#pmBP').onclick=()=>(me.t==='P'?pmPenPrac():pmBatPrac('live'));if(q('#pmMC'))q('#pmMC').onclick=()=>pmBatPrac('machine');if(q('#pmFG'))q('#pmFG').onclick=()=>pmFungo();if(q('#pmSD'))q('#pmSD').onclick=()=>pmBRPrac();if(q('#pmFM'))q('#pmFM').onclick=()=>pmFreeSetup(true);if(q('#pmFF'))q('#pmFF').onclick=()=>pmFieldPrac(true);
  $('#hBody').querySelectorAll('[data-up]').forEach(b=>b.onclick=()=>pmUpgrade(b.dataset.up))}
 // RECRUITING TAB (high school and junior college)
 function pmRecWire(){$('#hBody').querySelectorAll('[data-si]').forEach(bt=>bt.onclick=e=>{e.stopPropagation();const[k,i]=bt.dataset.si.split(':');schoolModal({k,i:+i})})}
@@ -3124,6 +3168,10 @@ function pmForm(){setLeague('col');if(!PMC.hsSt)PMC.hsSt='NY';if(!PMC.hsName)PMC
  <label>Position</label><div class="seg" id="pmPos">${PMPOS.map(k=>`<button data-v="${k}" class="${PMC.pos===k?'on':''}">${k}</button>`).join('')}</div>
  <label>${isP?'Throws':'Bats'}</label><div class="seg" id="pmHand">${['R','L'].map(k=>`<button data-v="${k}" class="${PMC.hand===k?'on':''}">${k==='R'?'RIGHT':'LEFT'}</button>`).join('')}</div>
  <label>Player type</label><div class="seg" id="pmType">${types.map(([k,n])=>`<button data-v="${k}" class="${PMC.type===k?'on':''}">${n}</button>`).join('')}</div>
+ ${isP?`<label>Arm angle</label><div class="seg" id="pmSlot">${PM_SL.map(k=>`<button data-v="${k}" class="${(PMC.slot||'h34')===k?'on':''}">${SLOTS[k].n.toUpperCase()}</button>`).join('')}</div>
+ <label>Fastball</label><div class="seg" id="pmFb">${PM_FBS.map(k=>`<button data-v="${k}" class="${(PMC.fb||'FB')===k?'on':''}">${TYP[k].n}</button>`).join('')}</div>
+ <label>Two more pitches (${(PMC.p2||[]).length}/2)</label><div class="seg" id="pmP2">${PM_OFF.map(k=>`<button data-v="${k}" class="${(PMC.p2||[]).includes(k)?'on':''}">${TYP[k].n}</button>`).join('')}</div>
+ <p class="dim" style="margin:6px 0 0;font-size:14px">You start with 3 pitches. A 4th unlocks once you are a college starter; a 5th costs 100 points after that.</p>`:''}
  <label>Look & gear</label><div class="lkMini"><canvas id="pmLkCv" width="480" height="200"></canvas><button class="btn alt" id="pmLook">EDIT LOOK & GEAR</button></div>
  <label>Where you start</label><div class="seg" id="pmPath"><button data-v="hs" class="${PMC.path==='hs'?'on':''}">HIGH SCHOOL · SENIOR SEASON</button><button data-v="juco" class="${PMC.path==='juco'?'on':''}">JUNIOR COLLEGE · FRESHMAN</button><button data-v="fr" class="${PMC.path==='fr'?'on':''}">DIVISION I · FRESHMAN</button></div>
  ${PMC.path==='hs'?`<p class="dim" style="margin:6px 0 0">24-game season, a 12-team sectional, regionals and states. Colleges and junior colleges recruit you every week.</p>
@@ -3131,10 +3179,12 @@ function pmForm(){setLeague('col');if(!PMC.hsSt)PMC.hsSt='NY';if(!PMC.hsName)PMC
  <div class="row2" style="margin-top:12px"><button class="btn alt" id="pmX">CANCEL</button><button class="btn" id="pmGo">${PMC.path==='hs'?'START SENIOR SEASON':PMC.path==='juco'?'PICK A JUCO':'PICK A TEAM'}</button></div>`);
  const rd=()=>{PMC.first=($('#pmF').value||'').trim()||PMC.first;PMC.last=($('#pmL').value||'').trim()||PMC.last;if($('#pmHsN'))PMC.hsName=($('#pmHsN').value||'').trim().slice(0,28)||PMC.hsName};
  if($('#pmHsS'))$('#pmHsS').onchange=e=>{rd();const old=PMC.hsName;PMC.hsSt=e.target.value;if(ST[PMC.hsSt]&&/ HS$/.test(old))PMC.hsName=`${pick(ST[PMC.hsSt][1])} HS`;pmForm()};
+ if(isP){if(!PMC.p2)PMC.p2=['SL','CH'];[['pmSlot','slot'],['pmFb','fb']].forEach(([id,k])=>$('#'+id).querySelectorAll('button').forEach(b=>b.onclick=()=>{rd();PMC[k]=b.dataset.v;pmForm()}));
+  $('#pmP2').querySelectorAll('button').forEach(b=>b.onclick=()=>{rd();const k=b.dataset.v;if(PMC.p2.includes(k))PMC.p2=PMC.p2.filter(x=>x!==k);else{PMC.p2.push(k);if(PMC.p2.length>2)PMC.p2.shift()}pmForm()})}
  [['pmPos','pos'],['pmHand','hand'],['pmType','type'],['pmPath','path']].forEach(([id,k])=>$('#'+id).querySelectorAll('button').forEach(b=>b.onclick=()=>{rd();PMC[k]=b.dataset.v;pmForm()}));
  $('#pmX').onclick=()=>{closeModal();PMC=null};
  if(!PMC.look)PMC.look=lookRand();lookPreview($('#pmLkCv'),PMC.look);$('#pmLook').onclick=()=>{rd();lookEditor(PMC.look,null,L=>{PMC.look=L;pmForm()},()=>pmForm())};
- $('#pmGo').onclick=()=>{rd();PMC.rat=pmRatings();if(PMC.path==='hs'){const lg=genHS(PMC.hsSt,PMC.hsName);pmBegin('hs',lg.me,lg,null)}else if(PMC.path==='juco'){const lg=genJUCO();setLeague('juco',lg);const pk=teamPicker([],ti=>pmBegin('juco',ti,lg,null));modal(`<h3>PICK YOUR JUNIOR COLLEGE</h3>${pk.html}<button class="btn alt" id="mOk" style="width:100%;margin-top:8px">BACK</button>`,()=>pmForm());pk.wire()}else pmPickTeam()}}
+ $('#pmGo').onclick=()=>{rd();if(isP&&(PMC.p2||[]).length<2){$('#pmGo').textContent='PICK 2 MORE PITCHES';return}PMC.rat=pmRatings();if(PMC.path==='hs'){const lg=genHS(PMC.hsSt,PMC.hsName);pmBegin('hs',lg.me,lg,null)}else if(PMC.path==='juco'){const lg=genJUCO();setLeague('juco',lg);const pk=teamPicker([],ti=>pmBegin('juco',ti,lg,null));modal(`<h3>PICK YOUR JUNIOR COLLEGE</h3>${pk.html}<button class="btn alt" id="mOk" style="width:100%;margin-top:8px">BACK</button>`,()=>pmForm());pk.wire()}else pmPickTeam()}}
 // base ratings: a freshman is a role player who has to earn it with drills
 function pmRatings(boost){const isP=PMC.pos==='P',b=PMC.path==='hs'?34:PMC.path==='juco'?36:38,r={};const keys=isP?['stf','ctl','sta']:['con','pow','spd','def','arm'];
  for(const k of keys)r[k]=clamp(b+rint(-4,4)+(boost&&boost[k]||0),20,90);const t=PMTYPES[isP?'P':'H'].find(x=>x[0]===PMC.type);r[t[2]]=clamp(r[t[2]]+9,20,92);return r}
@@ -3885,7 +3935,7 @@ function modal(html,cb){$('#mBody').innerHTML=html;$('#modal').hidden=false;cons
 function closeModal(){$('#modal').hidden=true}
 function showHub(){applyColors();show('#hub');renderHub();const n=(S.news||[]).find(x=>!x.seen);if(n){(S.news||[]).forEach(x=>x.seen=true);save();modal(`<div class="px" style="font-size:9px;color:var(--dim)">NEWS</div><h3>${esc(n.t)}</h3>${n.html?n.html:(n.me?`<p class="px" style="font-size:11px;color:var(--acc)">${esc(S.school)} is #${n.me}</p>`:`<p class="dim">${esc(S.school)} is not ranked.</p>`)+pollTable(n)}<button class="btn" style="width:100%" id="mOk">CONTINUE</button>`,()=>{})}}
 function renderHub(){
- try{rcSync()}catch(e){console.error(e)}
+ try{rcSync()}catch(e){console.error(e)}try{pmNoTw()}catch(e){console.error(e)}
  $('#hHead').innerHTML=`<div class="hdt"><div class="badge" style="background:${inkOf(S.col[0])==='#111111'?'#111':'#fff'};color:${S.col[0]}">${esc(S.abbr)}</div><div><h2>${rk(S.me)}${esc(S.school)}</h2><div>${esc(CONFS[S.conf].n)} · ${S.mode==='omaha'?'Omaha mode':'Season '+S.season}${S.titles?` · ${S.titles}× national champs`:''}</div></div></div>
  <div class="chips"><div class="chip"><small>Record</small><b>${S.w}-${S.l}</b></div><div class="chip"><small>Points</small><b>${S.pp} PP</b></div>
  <div class="chip"><small>Fans</small><b>${S.fans}</b><div class="meter"><i style="width:${S.fans}%"></i></div></div>

@@ -2969,7 +2969,9 @@ const pmPracDone=k=>(S.pm.prac||{})[k]===pmWeekKey();
 function pmGainXP(n,why){if(!n)return;S.pm.xp=(S.pm.xp||0)+n;(S.pm.xpLog=S.pm.xpLog||[]).unshift(`+${n} · ${why}`);S.pm.xpLog=S.pm.xpLog.slice(0,8)}
 function pmUpgrade(k){const me=pmMe(),c=pmUpCost(me[k]);if((S.pm.xp||0)<c||me[k]>=99)return;S.pm.xp-=c;me[k]++;save();renderHub()}
 // FIELDING PRACTICE: 8 balls at your position, in your park. Outs and catches earn points.
-function pmFieldPrac(free){if(!free&&pmPracDone('f'))return;window.__frStop=0;const me=pmMe(),pos=S.pm.pos,isOF=OFK.includes(pos),U=myUni(true),O=oppUni(S.me===0?1:0,false);let n=0,pts=0,log=[];
+// pitchers field where a two-way high schooler would play: righties at short, lefties in right
+function pmFPos(){const me=pmMe(),pos=S.pm.pos;return pos==='P'?((me&&(me.th||me.hand))==='L'?'RF':'SS'):pos}
+function pmFieldPrac(free){if(!free&&pmPracDone('f'))return;window.__frStop=0;const me=pmMe(),pos=pmFPos(),isOF=OFK.includes(pos),U=myUni(true),O=oppUni(S.me===0?1:0,false);let n=0,pts=0,log=[];
  const tier=LGK==='hs'?0:LGK==='juco'?1:(()=>{const pr=prestigeOf(S.me);return pr<.33?1:pr<.62?2:3})();
  const next=()=>{if(free&&window.__frStop){show('#hub');renderHub();return}if(!free&&n>=8){(S.pm.prac=S.pm.prac||{}).f=pmWeekKey();pmGainXP(pts,'Fielding practice');save();show('#hub');renderHub();
    return modal(`<h3>FIELDING PRACTICE</h3><p>${log.filter(x=>x>0).length} of 8 handled cleanly.</p><p class="px" style="font-size:12px;color:var(--acc)">+${pts} POINTS</p><button class="btn" id="mOk" style="width:100%">DONE</button>`,()=>{})}
@@ -2986,7 +2988,7 @@ function pmBRPrac(){if(pmPracDone('r'))return;const U=myUni(true),O=oppUni(S.me=
   brStart(on,{spd:50},{uMe:O,uOp:U,tier,pit,msg:`STEAL DRILL · REP ${n} OF ${N}`,sub:n===1?'Same pitcher every rep. Learn him.':on?'Now from second':'Work your lead. Read him.',cb:res=>{const r=res.br;if(r==='sb'){sb++;pts+=3}else if(r==='cs')cs++;else if(r==='po')po++;else pts+=0;next()}})};
  modal(`<h3>STEAL DRILL</h3><p>You're the runner. The first baseman holds you on, and the pitcher is in the set.</p><p><b>LEAD +</b> shuffles out. The bar shows how far you're out: green is safe, red invites a throw over.<br><b>BACK</b> shortens your lead. When he throws over, tap it to dive back.<br><b>STEAL</b> goes. Go on his first move to the plate. Go early and he'll pick you off.</p><p class="dim">8 reps against the same pitcher. 3 points per stolen base.</p><button class="btn" id="mOk" style="width:100%">START</button>`,()=>next())}
 // FUNGO CLOCK: coach hits 10 fungos, no runners. Field it and get it to first before the clock runs out. Every time you beat it, the clock gets shorter.
-function pmFungo(){if(pmPracDone('g'))return;const pos=S.pm.pos,isOF=OFK.includes(pos),U=myUni(true),O=oppUni(S.me===0?1:0,false);let n=0,pts=0,beat=0,clock=isOF?(LGK==='hs'?5.6:5.3):LGK==='hs'?4.6:4.4,best=null;
+function pmFungo(){if(pmPracDone('g'))return;const pos=pmFPos(),isOF=OFK.includes(pos),U=myUni(true),O=oppUni(S.me===0?1:0,false);let n=0,pts=0,beat=0,clock=isOF?(LGK==='hs'?5.6:5.3):LGK==='hs'?4.6:4.4,best=null;
  const tier=LGK==='hs'?0:LGK==='juco'?1:(()=>{const pr=prestigeOf(S.me);return pr<.33?1:pr<.62?2:3})();
  const kinds=['at','at','at','glove','glove','glove','arm','arm','arm','chop','chop','chop'],N=kinds.length;
  const next=()=>{if(n>=N){(S.pm.prac=S.pm.prac||{}).g=pmWeekKey();pmGainXP(pts,'Fungo clock');save();show('#hub');renderHub();
@@ -3045,10 +3047,10 @@ function penNext(){const B=G.pen;if(!B.script)B.script=penScript();if(B.left<=0)
  const ce=penCell(c.rw,c.cl);B.call={k:c.k,rw:c.rw,cl:c.cl,lab:`${c.k} ${c.rw.toUpperCase()} ${c.cl.toUpperCase()}`,x:ce.x,z:ce.z};G.selK=c.k;Object.assign(G,{b:0,s:0,outs:0,bases:[null,null,null]});aimPitch();G.tgt={x:0,z:ZZ};
  G.call={t:B.call.lab,until:performance.now()+1800,c:'#ffd23f'};hud()}
 function penScore(){const B=G.pen,pt=G.pt,c=B.call;if(!pt||!c)return;const cw=ZW*2/3,ch=ZH*2/3,dx=Math.abs(pt.tx-c.x),dz=Math.abs(pt.tz-c.z),inZ=Math.abs(pt.tx)<=ZW+.12&&Math.abs(pt.tz-ZZ)<=ZH+.12;
- const p=dx<=cw/2&&dz<=ch/2?3:dx<=cw*.85&&dz<=ch*.85?2:inZ?1:0;B.pts+=p;B.log.push(p);
- G.call={t:p===3?'IN THE ZONE +3':p===2?'JUST OFF +2':p===1?'STRIKE, WRONG SPOT +1':'MISSED',until:performance.now()+1000,c:p>=2?'#4be08b':p?'#ffd23f':'#ff5d73'}}
-function penDone(){const B=G.pen,pts=Math.round(B.pts*.8);for(const id of['#bSimAB','#bAuto'])$(id).style.visibility='';liveClear();G.mode='over';G=null;(S.pm.prac=S.pm.prac||{}).b=pmWeekKey();pmGainXP(pts,'Bullpen');save();show('#hub');renderHub();
- modal(`<h3>BULLPEN · 15 PITCHES</h3><p>${B.log.filter(x=>x===3).length} in the zone called, ${B.log.filter(x=>x===2).length} just off, ${B.log.filter(x=>!x).length} missed. Accuracy ${B.pts} / 45.</p><p class="px" style="font-size:12px;color:var(--acc)">+${pts} POINTS</p><button class="btn" id="mOk" style="width:100%">DONE</button>`,()=>{})}
+ const q=dx<=cw/2&&dz<=ch/2?3:dx<=cw*.85&&dz<=ch*.85?2:inZ?1:0,p=[0,2,4,6][q];B.pts+=p;B.log.push(q);
+ G.call={t:q===3?'IN THE ZONE +6':q===2?'JUST OFF +4':q===1?'STRIKE, WRONG SPOT +2':'MISSED',until:performance.now()+1000,c:q>=2?'#4be08b':q?'#ffd23f':'#ff5d73'}}
+function penDone(){const B=G.pen,pts=B.pts;for(const id of['#bSimAB','#bAuto'])$(id).style.visibility='';liveClear();G.mode='over';G=null;(S.pm.prac=S.pm.prac||{}).b=pmWeekKey();pmGainXP(pts,'Bullpen');save();show('#hub');renderHub();
+ modal(`<h3>BULLPEN · 15 PITCHES</h3><p>${B.log.filter(x=>x===3).length} in the zone called, ${B.log.filter(x=>x===2).length} just off, ${B.log.filter(x=>!x).length} missed. Accuracy ${B.pts} / 90.</p><p class="px" style="font-size:12px;color:var(--acc)">+${pts} POINTS</p><button class="btn" id="mOk" style="width:100%">DONE</button>`,()=>{})}
 function pmPracCard(me){const isP=me.t==='P',hits=!isP||me.tw,fd=pmPracDone('f'),bd=pmPracDone('b'),md=pmPracDone('m'),gd=pmPracDone('g'),xp=S.pm.xp||0;
  const B=(id,done,on,off)=>`<button class="btn${done?' alt':''}" id="${id}" ${done?'disabled':''}>${done?'✓ '+off:on}</button>`;
  const keys=isP?[['stf','STUFF'],['ctl','CONTROL'],['sta','STAMINA']]:[['con','CONTACT'],['pow','POWER'],['spd','SPEED'],['def','FIELDING'],['arm','ARM']];
